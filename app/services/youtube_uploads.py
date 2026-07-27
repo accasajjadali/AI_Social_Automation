@@ -13,7 +13,11 @@ class YouTubeUploadService:
   if not title.strip() or len(title.strip())>100:raise ValueError("video title is invalid")
   if privacy not in {"private","unlisted","public"}:raise ValueError("privacy setting is invalid")
   if thumbnail and (not Path(thumbnail).is_file() or Path(thumbnail).suffix.lower() not in {".jpg",".jpeg",".png"} or Path(thumbnail).stat().st_size>2*1024*1024):raise ValueError("thumbnail is invalid")
-  item=self.repo.create(workspace_id=ws.id,project_id=project.id if project else None,social_account_id=account.id,local_video_path=str(file),local_thumbnail_path=str(thumbnail) if thumbnail else None,title=title.strip(),description=description,tags_json=json.dumps(tags or []),category_id=self.services.settings.youtube_default_category_id,privacy_status=privacy,file_size_bytes=file.stat().st_size,max_attempts=self.services.settings.youtube_upload_max_attempts,upload_status="queued")
+  clean_tags=[]
+  for tag in tags or []:
+   tag=tag.strip()
+   if tag and tag not in clean_tags:clean_tags.append(tag)
+  item=self.repo.create(workspace_id=ws.id,project_id=project.id if project else None,social_account_id=account.id,local_video_path=str(file),local_thumbnail_path=str(thumbnail) if thumbnail else None,title=title.strip(),description=description.strip(),tags_json=json.dumps(clean_tags),category_id=self.services.settings.youtube_default_category_id,privacy_status=privacy,file_size_bytes=file.stat().st_size,max_attempts=self.services.settings.youtube_upload_max_attempts,upload_status="queued")
   job=self.services.queue.enqueue(user,ws,"youtube_upload_video",{"workspace_id":ws.id,"social_account_id":account.id,"youtube_upload_id":item.id},project);item.job_id=job.id;self.repo.save(item);return item,job
  def perform(self,upload_id):
   from google.oauth2.credentials import Credentials

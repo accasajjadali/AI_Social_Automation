@@ -58,6 +58,7 @@ def build_parser():
  a=yts.add_parser("upload-list");a.add_argument("--workspace",required=True);a.add_argument("--account");a.add_argument("--status");a.add_argument("--limit",type=int,default=100)
  a=yts.add_parser("upload-retry");a.add_argument("--workspace",required=True);a.add_argument("upload_id")
  a=yts.add_parser("upload-cancel");a.add_argument("--workspace",required=True);a.add_argument("upload_id")
+ a=yts.add_parser("schedule");a.add_argument("--workspace",required=True);a.add_argument("--project",required=True);a.add_argument("--account",required=True);a.add_argument("--file",required=True);a.add_argument("--title",required=True);a.add_argument("--description",default="");a.add_argument("--tag",action="append",default=[]);a.add_argument("--privacy",default="private");a.add_argument("--publish-at",required=True);a.add_argument("--timezone",required=True);a.add_argument("--thumbnail")
  a=s.add_parser("scan");a.add_argument("--workspace",required=True);a.add_argument("--project",required=True)
  sc=s.add_parser("schedule");ss=sc.add_subparsers(dest="sub",required=True)
  for name in ("create-once","create-recurring"):
@@ -253,6 +254,8 @@ def main(argv=None):
    elif args.sub=="upload-retry":
     upload,job=c.youtube_upload_service.retry(user,ws,args.upload_id);print(f"✓ YouTube upload retry queued\nUpload ID: {upload.id}\nJob ID: {job.id}")
    elif args.sub=="upload-cancel":print(c.youtube_uploads.cancel(ws.id,args.upload_id).upload_status)
+   elif args.sub=="schedule":
+    account=c.account_service.get(user,ws,args.account);project=_project(c,ws,args.project);upload,schedule=c.youtube_upload_service.schedule(user,ws,account,args.file,args.title,args.publish_at,args.timezone,project,args.description,args.tag,args.privacy,args.thumbnail);print(f"✓ YouTube upload scheduled\nUpload ID: {upload.id}\nSchedule ID: {schedule.id}\nScheduled UTC: {schedule.next_run_at}\nTimezone: {schedule.timezone}")
    elif args.sub=="verify":item=c.youtube.verify(user,ws,args.account);print(f"✓ YouTube account verified\nChannel: {item.channel_title}\nStatus: {item.status}")
    elif args.sub=="disconnect":item=c.youtube.disconnect(user,ws,args.account);print(f"✓ YouTube account disconnected\nStatus: {item.status}")
    else:

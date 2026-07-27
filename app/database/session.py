@@ -15,6 +15,9 @@ def create_database(database_url: str) -> None:
         "content_assets": {"workspace_id": "VARCHAR(36)", "project_id": "VARCHAR(36)"},
         "audit_events": {"user_id": "VARCHAR(36)", "workspace_id": "VARCHAR(36)", "project_id": "VARCHAR(36)"},
         "social_accounts": {"display_name": "VARCHAR(128)", "account_identifier": "VARCHAR(255)", "username": "VARCHAR(128)", "status": "VARCHAR(16)", "notes": "TEXT", "last_connected_at": "DATETIME", "last_validation_at": "DATETIME", "channel_id": "VARCHAR(128)", "channel_title": "VARCHAR(255)", "channel_handle": "VARCHAR(255)", "channel_thumbnail_url": "TEXT"},
+        "youtube_uploads": {"schedule_id": "VARCHAR(36)"},
+        "schedules": {"youtube_upload_id": "VARCHAR(36)"},
+        "schedule_runs": {"youtube_upload_id": "VARCHAR(36)"},
     }
     with engine.begin() as connection:
         inspector = inspect(connection)

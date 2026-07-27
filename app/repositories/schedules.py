@@ -32,6 +32,12 @@ class ScheduleRunRepository:
  def exists_for_occurrence(self,schedule_id,occurrence):
   with self.sessions() as s:return s.query(ScheduleRun).filter_by(schedule_id=schedule_id,scheduled_occurrence_at=occurrence).first() is not None
  def create_for_occurrence(self,schedule,occurrence,job_id):
-  with self.sessions() as s:item=ScheduleRun(id=str(uuid4()),schedule_id=schedule.id,workspace_id=schedule.workspace_id,project_id=schedule.project_id,scheduled_occurrence_at=occurrence,job_id=job_id);s.add(item);s.commit();return item
+  with self.sessions() as s:item=ScheduleRun(id=str(uuid4()),schedule_id=schedule.id,workspace_id=schedule.workspace_id,project_id=schedule.project_id,scheduled_occurrence_at=occurrence,job_id=job_id,youtube_upload_id=getattr(schedule,"youtube_upload_id",None));s.add(item);s.commit();return item
+ def save(self,item):
+  with self.sessions() as s:s.merge(item);s.commit()
+ def delete(self,id):
+  with self.sessions() as s:
+   item=s.get(ScheduleRun,id)
+   if item:s.delete(item);s.commit()
  def get_by_schedule(self,id):
   with self.sessions() as s:return s.query(ScheduleRun).filter_by(schedule_id=id).all()

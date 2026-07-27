@@ -4,7 +4,7 @@ from pathlib import Path
 from app.services.permissions import require_workspace
 class YouTubeUploadService:
  def __init__(self,repo,services):self.repo,self.services=repo,services
- def queue(self,user,ws,account,path,title,description="",tags=None,privacy="private",thumbnail=None,project=None):
+ def queue(self,user,ws,account,path,title,description="",tags=None,privacy="private",thumbnail=None,project=None,enqueue=True):
   require_workspace(self.services.workspaces,user,ws,"manager")
   if account.platform!="youtube" or account.status!="connected":raise ValueError("account is not connected")
   file=Path(path)
@@ -18,6 +18,7 @@ class YouTubeUploadService:
    tag=tag.strip()
    if tag and tag not in clean_tags:clean_tags.append(tag)
   item=self.repo.create(workspace_id=ws.id,project_id=project.id if project else None,social_account_id=account.id,local_video_path=str(file),local_thumbnail_path=str(thumbnail) if thumbnail else None,title=title.strip(),description=description.strip(),tags_json=json.dumps(clean_tags),category_id=self.services.settings.youtube_default_category_id,privacy_status=privacy,file_size_bytes=file.stat().st_size,max_attempts=self.services.settings.youtube_upload_max_attempts,upload_status="queued")
+  if not enqueue:return item,None
   job=self.services.queue.enqueue(user,ws,"youtube_upload_video",{"workspace_id":ws.id,"social_account_id":account.id,"youtube_upload_id":item.id},project);item.job_id=job.id;self.repo.save(item);return item,job
  def perform(self,upload_id):
   from google.oauth2.credentials import Credentials
@@ -58,3 +59,17 @@ class YouTubeUploadService:
   if not account or account.status!="connected":raise ValueError("account is not connected")
   upload.upload_status="queued";upload.safe_error_message=None;self.repo.save(upload)
   job=self.services.queue.enqueue(user,ws,"youtube_upload_video",{"workspace_id":ws.id,"social_account_id":account.id,"youtube_upload_id":upload.id});upload.job_id=job.id;self.repo.save(upload);return upload,job
+ def schedule(self,user,ws,account,path,title,publish_at,timezone_name,project,description="",tags=None,privacy="private",thumbnail=None):
+  from datetime import datetime,timezone
+  from zoneinfo import ZoneInfo
+  from app.services.schedules import ScheduleService
+  try:zone=ZoneInfo(timezone_name)
+  except Exception:raise ValueError(f"Invalid IANA timezone: {timezone_name}")
+  when=datetime.strptime(publish_at,"%Y-%m-%d %H:%M").replace(tzinfo=zone).astimezone(timezone.utc)
+  if when<=datetime.now(timezone.utc):raise ValueError("scheduled publish time must be in the future")
+  upload,unused=self.queue(user,ws,account,path,title,description,tags,privacy,thumbnail,project,False)
+  upload.upload_status="pending";upload.job_id=None;self.repo.save(upload)
+  schedule=self.services.schedule_service.create_once(user,ws,project,f"YouTube: {upload.title}",timezone_name,publish_at,"youtube_upload_video",{"workspace_id":ws.id,"social_account_id":account.id,"youtube_upload_id":upload.id},account,description)
+  upload.schedule_id=schedule.id;self.repo.save(upload)
+  schedule.youtube_upload_id=upload.id;self.services.schedules.save(schedule)
+  return upload,schedule

@@ -1,5 +1,8 @@
-__pycache__/
+pycache__/
+**/__pycache__/
 *.py[cod]
+*.pyc
+*.pyo
 .pytest_cache/
 .venv/
 data/secrets/

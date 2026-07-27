@@ -1,0 +1,14 @@
+pydantic<3,>=2.7
+PyYAML<7,>=6.0
+SQLAlchemy<3,>=2.0
+pwdlib[argon2]<1,>=0.2
+python-dateutil<3,>=2.9
+tzdata>=2025.2
+google-api-python-client<3,>=2.140
+google-auth<3,>=2.35
+google-auth-oauthlib<2,>=1.2
+google-auth-httplib2<1,>=0.2
+cryptography<46,>=43
+
+[dev]
+pytest<9,>=8

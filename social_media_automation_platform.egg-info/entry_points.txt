@@ -1,0 +1,2 @@
+[console_scripts]
+social-media-platform = app.cli:main

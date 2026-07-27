@@ -1,0 +1,70 @@
+"""Composition root for CLI and future interfaces."""
+from dataclasses import dataclass
+from app.config.settings import AppSettings
+from app.content.ingestion import ContentIngestor
+from app.database.session import create_database, create_session_factory
+from app.repositories.assets import AssetRepository
+from app.repositories.users import UserRepository
+from app.repositories.workspaces import WorkspaceRepository
+from app.repositories.projects import ProjectRepository
+from app.repositories.social_accounts import SocialAccountRepository
+from app.repositories.accounts import AccountRepository
+from app.services.accounts import AccountService
+from app.auth.service import AuthService
+from app.auth.session import LocalSession
+from app.repositories.jobs import JobRepository
+from app.queueing.service import JobQueueService
+from app.repositories.schedules import ScheduleRepository,ScheduleRunRepository
+from app.services.schedules import ScheduleService
+from app.repositories.credentials import CredentialRepository
+from app.security.credentials import CredentialStore
+from app.services.youtube import YouTubeConnectionService
+from app.repositories.youtube_uploads import YouTubeUploadRepository
+from app.services.youtube_uploads import YouTubeUploadService
+from app.storage.audit import SqlAuditLog
+from app.storage.manifests import ManifestStore
+
+
+@dataclass
+class ServiceContainer:
+    settings: AppSettings
+    assets: AssetRepository
+    ingestor: ContentIngestor
+    audit: SqlAuditLog
+    users: UserRepository
+    workspaces: WorkspaceRepository
+    projects: ProjectRepository
+    social_accounts: SocialAccountRepository
+    accounts: AccountRepository
+    account_service: AccountService
+    auth: AuthService
+    jobs: JobRepository
+    queue: JobQueueService
+    schedules: ScheduleRepository
+    schedule_runs: ScheduleRunRepository
+    schedule_service: ScheduleService
+    credential_store: CredentialStore
+    youtube: YouTubeConnectionService
+    youtube_uploads: YouTubeUploadRepository
+    youtube_upload_service: YouTubeUploadService
+
+    @classmethod
+    def build(cls, settings: AppSettings) -> "ServiceContainer":
+        settings.data_root.mkdir(parents=True, exist_ok=True)
+        settings.logs_root.mkdir(parents=True, exist_ok=True)
+        create_database(settings.database_url)
+        sessions = create_session_factory(settings.database_url)
+        assets = AssetRepository(sessions); users=UserRepository(sessions); workspaces=WorkspaceRepository(sessions); projects=ProjectRepository(sessions); social_accounts=SocialAccountRepository(sessions); accounts=AccountRepository(sessions)
+        audit = SqlAuditLog(sessions)
+        manifests=ManifestStore(settings.workspace_storage_root, settings.manifest_version, projects)
+        ingestor = ContentIngestor(assets, manifests, audit, settings.workspace_storage_root, settings.supported_video_extensions)
+        auth=AuthService(users, LocalSession(settings.session_file), audit); jobs=JobRepository(sessions)
+        account_service=AccountService(accounts,workspaces,audit)
+        schedules=ScheduleRepository(sessions);runs=ScheduleRunRepository(sessions)
+        credentials=CredentialRepository(sessions);store=CredentialStore(settings.credential_key_path,credentials);youtube=YouTubeConnectionService(accounts,workspaces,store,settings)
+        uploads=YouTubeUploadRepository(sessions)
+        container=cls(settings, assets, ingestor, audit, users, workspaces, projects, social_accounts, accounts, account_service, auth, jobs, None, schedules, runs, None, store, youtube, uploads, None)
+        container.queue=JobQueueService(jobs,container,settings.queue)
+        container.schedule_service=ScheduleService(schedules,runs,container)
+        container.youtube_upload_service=YouTubeUploadService(uploads,container)
+        return container

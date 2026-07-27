@@ -1,0 +1,58 @@
+Metadata-Version: 2.4
+Name: social-media-automation-platform
+Version: 0.2.0
+Summary: Approved Phase 1 and Phase 2 local social media content automation platform.
+Requires-Python: >=3.11
+Description-Content-Type: text/markdown
+Requires-Dist: pydantic<3,>=2.7
+Requires-Dist: PyYAML<7,>=6.0
+Requires-Dist: SQLAlchemy<3,>=2.0
+Requires-Dist: pwdlib[argon2]<1,>=0.2
+Requires-Dist: python-dateutil<3,>=2.9
+Requires-Dist: tzdata>=2025.2
+Requires-Dist: google-api-python-client<3,>=2.140
+Requires-Dist: google-auth<3,>=2.35
+Requires-Dist: google-auth-oauthlib<2,>=1.2
+Requires-Dist: google-auth-httplib2<1,>=0.2
+Requires-Dist: cryptography<46,>=43
+Provides-Extra: dev
+Requires-Dist: pytest<9,>=8; extra == "dev"
+
+# Social Media Automation Platform
+
+Approved Phase 2.5 local platform with YAML settings, Pydantic validation, SQLite through SQLAlchemy, Argon2 password hashing, local CLI sessions, workspaces, projects, scoped content, JSON manifests, lifecycle validation, and audit events.
+
+Users can belong to multiple workspaces. Workspaces isolate projects and content. Roles are owner, admin, manager, member, and viewer.
+
+## Explicitly out of scope
+
+This repository does **not** implement social-media uploads, OAuth, an internal HTTP API, AI generation, scheduler execution, a dashboard, or analytics collection. Social accounts are database placeholders only.
+
+## Local job queue
+
+The platform includes a durable SQLite job queue and local worker engine. Supported handlers are `noop`, `validate_content`, and `scan_project`; all run through a registry. Jobs use `pending`, `running`, `completed`, `failed`, `retry_wait`, and `cancelled` states. Higher priority jobs are claimed first, with FIFO ordering at equal priority. Retryable failures use capped exponential backoff and stale locks can be recovered. SQLite locking is appropriate for local workers, not distributed worker clusters.
+
+```powershell
+social-media-platform job enqueue-scan --workspace my-workspace --project my-project
+social-media-platform job list --workspace my-workspace
+social-media-platform worker run-once
+```
+
+## Setup and commands
+
+Install the declared dependencies in your own Python environment, then run:
+
+```powershell
+social-media-platform setup-admin
+social-media-platform login
+social-media-platform workspace create --name "My workspace"
+social-media-platform project create --workspace my-workspace --name "My project"
+social-media-platform scan --workspace my-workspace --project my-project
+social-media-platform list-content --workspace my-workspace --project my-project
+```
+
+Configuration lives in `app/config/default.yaml`. SQLite through SQLAlchemy is the operational database at `data/social_automation.db`; audit events are persisted as `AuditEvent` records. Videos scanned from a selected project’s `READY` folder remain there, and manifests include workspace/project identity.
+
+`social-media-platform migrate-phase2` is a superuser-only, idempotent migration helper. It never silently assigns or deletes legacy media; legacy paths with media are flagged for explicit handling.
+
+See [docs/architecture.md](docs/architecture.md) for boundaries and lifecycle rules.

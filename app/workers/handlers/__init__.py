@@ -5,3 +5,5 @@ from app.workers.handlers.validate_account import validate_account
 from app.workers.handlers.scheduled_publish_placeholder import scheduled_publish_placeholder
 from app.workers.handlers.verify_youtube_connection import verify_youtube_connection
 from app.workers.handlers.youtube_upload_video import youtube_upload_video
+from app.workers.handlers.youtube_upload_thumbnail import youtube_upload_thumbnail
+from app.workers.handlers.youtube_upload_playlists import youtube_upload_playlists

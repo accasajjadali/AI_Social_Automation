@@ -6,4 +6,5 @@ class ValidateAccountPayload(BaseModel): account_id:str
 class ScheduledPublishPlaceholderPayload(BaseModel): message:str=""
 class VerifyYouTubeConnectionPayload(BaseModel): workspace_id:str;social_account_id:str
 class YouTubeUploadPayload(BaseModel): workspace_id:str;social_account_id:str;youtube_upload_id:str
+class YouTubePostUploadPayload(BaseModel): workspace_id:str;social_account_id:str;youtube_upload_id:str
 class JobCreate(BaseModel): job_type:str; payload:dict; priority:str="normal"; max_attempts:int=Field(default=3,ge=1)

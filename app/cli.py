@@ -1,5 +1,6 @@
 """Local-only CLI; no HTTP API, OAuth, uploads, or scheduler execution."""
 import argparse
+import json
 import getpass
 import shutil
 import importlib
@@ -53,12 +54,14 @@ def build_parser():
  a=yts.add_parser("connect");a.add_argument("--workspace",required=True);a.add_argument("--account",required=True);a.add_argument("--client-secrets",required=True);a.add_argument("--port",type=int)
  for name in ("status","verify","disconnect"):
   a=yts.add_parser(name);a.add_argument("--workspace",required=True);a.add_argument("--account",required=True)
- a=yts.add_parser("upload");a.add_argument("--workspace",required=True);a.add_argument("--account",required=True);a.add_argument("--project");a.add_argument("--file",required=True);a.add_argument("--title",required=True);a.add_argument("--description",default="");a.add_argument("--tag",action="append",default=[]);a.add_argument("--privacy",default="private");a.add_argument("--thumbnail");a.add_argument("--wait",action="store_true")
+ a=yts.add_parser("upload");a.add_argument("--workspace",required=True);a.add_argument("--account",required=True);a.add_argument("--project");a.add_argument("--file",required=True);a.add_argument("--title",required=True);a.add_argument("--description",default="");a.add_argument("--tag",action="append",default=[]);a.add_argument("--playlist",action="append",default=[]);a.add_argument("--privacy",default="private");a.add_argument("--thumbnail");a.add_argument("--wait",action="store_true")
  a=yts.add_parser("upload-status");a.add_argument("--workspace",required=True);a.add_argument("upload_id")
  a=yts.add_parser("upload-list");a.add_argument("--workspace",required=True);a.add_argument("--account");a.add_argument("--status");a.add_argument("--limit",type=int,default=100)
  a=yts.add_parser("upload-retry");a.add_argument("--workspace",required=True);a.add_argument("upload_id")
  a=yts.add_parser("upload-cancel");a.add_argument("--workspace",required=True);a.add_argument("upload_id")
- a=yts.add_parser("schedule");a.add_argument("--workspace",required=True);a.add_argument("--project",required=True);a.add_argument("--account",required=True);a.add_argument("--file",required=True);a.add_argument("--title",required=True);a.add_argument("--description",default="");a.add_argument("--tag",action="append",default=[]);a.add_argument("--privacy",default="private");a.add_argument("--publish-at",required=True);a.add_argument("--timezone",required=True);a.add_argument("--thumbnail")
+ for name in ("thumbnail-retry","playlist-retry"):
+  a=yts.add_parser(name);a.add_argument("--workspace",required=True);a.add_argument("upload_id")
+ a=yts.add_parser("schedule");a.add_argument("--workspace",required=True);a.add_argument("--project",required=True);a.add_argument("--account",required=True);a.add_argument("--file",required=True);a.add_argument("--title",required=True);a.add_argument("--description",default="");a.add_argument("--tag",action="append",default=[]);a.add_argument("--playlist",action="append",default=[]);a.add_argument("--privacy",default="private");a.add_argument("--publish-at",required=True);a.add_argument("--timezone",required=True);a.add_argument("--thumbnail")
  a=s.add_parser("scan");a.add_argument("--workspace",required=True);a.add_argument("--project",required=True)
  sc=s.add_parser("schedule");ss=sc.add_subparsers(dest="sub",required=True)
  for name in ("create-once","create-recurring"):
@@ -237,9 +240,12 @@ def main(argv=None):
  if args.command=="youtube":
   try:
    ws=_ws(c,user,args.workspace,"viewer" if args.sub=="status" else "manager")
+   if args.sub=="schedule":ws._youtube_playlists=args.playlist
    if args.sub=="connect":item=c.youtube.connect(user,ws,args.account,args.client_secrets,args.port);print(f"✓ YouTube account connected\nAccount: {item.display_name}\nChannel: {item.channel_title}\nChannel ID: {item.channel_id}\nStatus: {item.status}")
    elif args.sub=="upload":
     account=c.account_service.get(user,ws,args.account);project=_project(c,ws,args.project) if args.project else None;upload,job=c.youtube_upload_service.queue(user,ws,account,args.file,args.title,args.description,args.tag,args.privacy,args.thumbnail,project);print(f"✓ YouTube upload queued\nUpload ID: {upload.id}\nJob ID: {job.id}\nChannel: {account.channel_title}\nPrivacy: {upload.privacy_status}")
+    if args.playlist:
+     ids=c.youtube_upload_service._playlists(args.playlist);upload.playlist_ids_json=json.dumps(ids);upload.playlist_results_json=json.dumps({value:{"status":"pending"} for value in ids});c.youtube_uploads.save(upload)
     if args.wait:
      from app.queueing.dispatcher import default_registry
      from app.workers.worker import LocalWorker
@@ -249,11 +255,14 @@ def main(argv=None):
     if not upload:raise ValueError("Upload not found")
     from pathlib import Path
     print(f"Upload ID: {upload.id}\nTitle: {upload.title}\nFilename: {Path(upload.local_video_path).name}\nPrivacy: {upload.privacy_status}\nStatus: {upload.upload_status}\nProgress: {upload.upload_progress}%\nAttempts: {upload.attempt_count}/{upload.max_attempts}\nVideo ID: {upload.youtube_video_id or 'pending'}\nURL: {upload.youtube_video_url or 'pending'}\nError: {upload.safe_error_message or 'none'}\nCreated: {upload.created_at}\nCompleted: {upload.completed_at or 'pending'}")
+    print(f"Thumbnail: {upload.thumbnail_status}\nThumbnail warning: {upload.thumbnail_warning or 'none'}\nPlaylists: {upload.playlist_results_json}")
    elif args.sub=="upload-list":
     for upload in c.youtube_uploads.list(ws.id,args.account,args.status,args.limit):print(f"{upload.id}\t{upload.title}\t{upload.upload_status}\t{upload.upload_progress}%")
    elif args.sub=="upload-retry":
     upload,job=c.youtube_upload_service.retry(user,ws,args.upload_id);print(f"✓ YouTube upload retry queued\nUpload ID: {upload.id}\nJob ID: {job.id}")
    elif args.sub=="upload-cancel":print(c.youtube_uploads.cancel(ws.id,args.upload_id).upload_status)
+   elif args.sub=="thumbnail-retry":upload,job=c.youtube_upload_service.retry_thumbnail(user,ws,args.upload_id);print(f"Thumbnail retry queued: {job.id}")
+   elif args.sub=="playlist-retry":upload,job=c.youtube_upload_service.retry_playlists(user,ws,args.upload_id);print(f"Playlist retry queued: {job.id}")
    elif args.sub=="schedule":
     account=c.account_service.get(user,ws,args.account);project=_project(c,ws,args.project);upload,schedule=c.youtube_upload_service.schedule(user,ws,account,args.file,args.title,args.publish_at,args.timezone,project,args.description,args.tag,args.privacy,args.thumbnail);print(f"✓ YouTube upload scheduled\nUpload ID: {upload.id}\nSchedule ID: {schedule.id}\nScheduled UTC: {schedule.next_run_at}\nTimezone: {schedule.timezone}")
    elif args.sub=="verify":item=c.youtube.verify(user,ws,args.account);print(f"✓ YouTube account verified\nChannel: {item.channel_title}\nStatus: {item.status}")

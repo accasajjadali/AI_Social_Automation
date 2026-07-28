@@ -99,6 +99,14 @@ def test_valid_future_schedule_is_pending_and_persisted(scheduled_env):
     assert item.youtube_upload_id == upload.id and upload.schedule_id == item.id
 
 
+def test_scheduled_upload_retains_thumbnail_and_playlists(scheduled_env):
+    thumbnail = scheduled_env.video.with_name("thumbnail.png"); thumbnail.write_bytes(b"image")
+    upload, _ = scheduled_env.upload_service.schedule(scheduled_env.user, scheduled_env.workspace,
+        scheduled_env.account, scheduled_env.video, "Scheduled video", "2035-08-01 09:00",
+        "America/Los_Angeles", scheduled_env.project, thumbnail=thumbnail, playlists=["one", " two ", "one"])
+    assert upload.local_thumbnail_path == str(thumbnail) and json.loads(upload.playlist_ids_json) == ["one", "two"]
+
+
 def test_schedule_rejects_missing_video(scheduled_env):
     with pytest.raises(ValueError, match="not found"):
         scheduled_env.upload_service.schedule(scheduled_env.user, scheduled_env.workspace, scheduled_env.account,

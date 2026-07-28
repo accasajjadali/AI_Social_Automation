@@ -21,6 +21,8 @@ from app.security.credentials import CredentialStore
 from app.services.youtube import YouTubeConnectionService
 from app.repositories.youtube_uploads import YouTubeUploadRepository
 from app.services.youtube_uploads import YouTubeUploadService
+from app.repositories.facebook_uploads import FacebookUploadRepository
+from app.services.facebook_uploads import FacebookUploadService
 from app.storage.audit import SqlAuditLog
 from app.storage.manifests import ManifestStore
 
@@ -47,6 +49,8 @@ class ServiceContainer:
     youtube: YouTubeConnectionService
     youtube_uploads: YouTubeUploadRepository
     youtube_upload_service: YouTubeUploadService
+    facebook_uploads: FacebookUploadRepository
+    facebook_upload_service: FacebookUploadService
 
     @classmethod
     def build(cls, settings: AppSettings) -> "ServiceContainer":
@@ -63,8 +67,10 @@ class ServiceContainer:
         schedules=ScheduleRepository(sessions);runs=ScheduleRunRepository(sessions)
         credentials=CredentialRepository(sessions);store=CredentialStore(settings.credential_key_path,credentials);youtube=YouTubeConnectionService(accounts,workspaces,store,settings)
         uploads=YouTubeUploadRepository(sessions)
-        container=cls(settings, assets, ingestor, audit, users, workspaces, projects, social_accounts, accounts, account_service, auth, jobs, None, schedules, runs, None, store, youtube, uploads, None)
+        facebook_uploads=FacebookUploadRepository(sessions)
+        container=cls(settings, assets, ingestor, audit, users, workspaces, projects, social_accounts, accounts, account_service, auth, jobs, None, schedules, runs, None, store, youtube, uploads, None, facebook_uploads, None)
         container.queue=JobQueueService(jobs,container,settings.queue)
         container.schedule_service=ScheduleService(schedules,runs,container)
         container.youtube_upload_service=YouTubeUploadService(uploads,container)
+        container.facebook_upload_service=FacebookUploadService(facebook_uploads,container)
         return container

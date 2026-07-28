@@ -62,6 +62,13 @@ def build_parser():
  for name in ("thumbnail-retry","playlist-retry"):
   a=yts.add_parser(name);a.add_argument("--workspace",required=True);a.add_argument("upload_id")
  a=yts.add_parser("schedule");a.add_argument("--workspace",required=True);a.add_argument("--project",required=True);a.add_argument("--account",required=True);a.add_argument("--file",required=True);a.add_argument("--title",required=True);a.add_argument("--description",default="");a.add_argument("--tag",action="append",default=[]);a.add_argument("--playlist",action="append",default=[]);a.add_argument("--privacy",default="private");a.add_argument("--publish-at",required=True);a.add_argument("--timezone",required=True);a.add_argument("--thumbnail")
+ fb=s.add_parser("facebook");fbs=fb.add_subparsers(dest="sub",required=True)
+ a=fbs.add_parser("upload");a.add_argument("--workspace",required=True);a.add_argument("--project");a.add_argument("--account",required=True);a.add_argument("--file",required=True);a.add_argument("--title",default="");a.add_argument("--description",default="")
+ a=fbs.add_parser("schedule");a.add_argument("--workspace",required=True);a.add_argument("--project",required=True);a.add_argument("--account",required=True);a.add_argument("--file",required=True);a.add_argument("--title",default="");a.add_argument("--description",default="");a.add_argument("--publish-at",required=True);a.add_argument("--timezone",required=True)
+ a=fbs.add_parser("upload-status");a.add_argument("--workspace",required=True);a.add_argument("upload_id")
+ a=fbs.add_parser("upload-list");a.add_argument("--workspace",required=True);a.add_argument("--account");a.add_argument("--status");a.add_argument("--limit",type=int,default=100)
+ for name in ("upload-retry","upload-cancel"):
+  a=fbs.add_parser(name);a.add_argument("--workspace",required=True);a.add_argument("upload_id")
  a=s.add_parser("scan");a.add_argument("--workspace",required=True);a.add_argument("--project",required=True)
  sc=s.add_parser("schedule");ss=sc.add_subparsers(dest="sub",required=True)
  for name in ("create-once","create-recurring"):
@@ -236,6 +243,23 @@ def main(argv=None):
     else:c.account_service.remove(user,ws,item.id);print("✓ Account removed")
   except (ValueError, PermissionError, IntegrityError) as error:
    print(f"[FAIL] Account {args.sub}: {error}");return 1
+  return 0
+ if args.command=="facebook":
+  try:
+   ws=_ws(c,user,args.workspace,"viewer" if args.sub in {"upload-status","upload-list"} else "manager")
+   if args.sub=="upload":
+    account=c.account_service.get(user,ws,args.account);project=_project(c,ws,args.project) if args.project else None;item,job=c.facebook_upload_service.queue(user,ws,account,args.file,args.title,args.description,project);print(f"Facebook upload queued: {item.id}\nJob ID: {job.id}")
+   elif args.sub=="schedule":
+    account=c.account_service.get(user,ws,args.account);project=_project(c,ws,args.project);item,schedule=c.facebook_upload_service.schedule(user,ws,account,args.file,args.title,args.publish_at,args.timezone,project,args.description);print(f"Facebook upload scheduled: {item.id}\nSchedule ID: {schedule.id}")
+   elif args.sub=="upload-status":
+    item=c.facebook_uploads.get(ws.id,args.upload_id)
+    if not item:raise ValueError("Upload not found")
+    print(f"Upload ID: {item.id}\nStatus: {item.upload_status}\nProgress: {item.upload_progress}%\nVideo ID: {item.facebook_video_id or 'pending'}\nURL: {item.facebook_url or 'pending'}\nError: {item.safe_error_message or 'none'}")
+   elif args.sub=="upload-list":
+    for item in c.facebook_uploads.list(ws.id,args.account,args.status,args.limit):print(f"{item.id}\t{item.upload_status}\t{item.upload_progress}%")
+   elif args.sub=="upload-retry":item,job=c.facebook_upload_service.retry(user,ws,args.upload_id);print(f"Facebook retry queued: {job.id}")
+   else:print(c.facebook_uploads.cancel(ws.id,args.upload_id).upload_status)
+  except (ValueError,PermissionError) as error:print(f"[FAIL] Facebook {args.sub}: {error}");return 1
   return 0
  if args.command=="youtube":
   try:

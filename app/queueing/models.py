@@ -8,4 +8,6 @@ class VerifyYouTubeConnectionPayload(BaseModel): workspace_id:str;social_account
 class YouTubeUploadPayload(BaseModel): workspace_id:str;social_account_id:str;youtube_upload_id:str
 class YouTubePostUploadPayload(BaseModel): workspace_id:str;social_account_id:str;youtube_upload_id:str
 class FacebookUploadPayload(BaseModel): workspace_id:str;social_account_id:str;facebook_upload_id:str
+class InstagramUploadPayload(BaseModel): workspace_id:str;social_account_id:str;instagram_upload_id:str
+class TikTokUploadPayload(BaseModel): workspace_id:str;social_account_id:str;tiktok_upload_id:str
 class JobCreate(BaseModel): job_type:str; payload:dict; priority:str="normal"; max_attempts:int=Field(default=3,ge=1)

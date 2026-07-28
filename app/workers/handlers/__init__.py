@@ -8,3 +8,5 @@ from app.workers.handlers.youtube_upload_video import youtube_upload_video
 from app.workers.handlers.youtube_upload_thumbnail import youtube_upload_thumbnail
 from app.workers.handlers.youtube_upload_playlists import youtube_upload_playlists
 from app.workers.handlers.facebook_upload_video import facebook_upload_video
+from app.workers.handlers.instagram_upload_video import instagram_upload_video
+from app.workers.handlers.tiktok_upload_video import tiktok_upload_video

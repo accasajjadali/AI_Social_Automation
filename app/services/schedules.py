@@ -42,6 +42,14 @@ class ScheduleService:
     facebook_id=payload.get("facebook_upload_id");upload=self.services.facebook_uploads.get(ws.id,facebook_id) if facebook_id else None
     if not upload:raise ValueError("Scheduled Facebook upload record was not found")
     if upload.upload_status=="cancelled":continue
+   if item.job_type=="instagram_upload_video":
+    instagram_id=payload.get("instagram_upload_id");upload=self.services.instagram_uploads.get(ws.id,instagram_id) if instagram_id else None
+    if not upload:raise ValueError("Scheduled Instagram upload record was not found")
+    if upload.upload_status=="cancelled":continue
+   if item.job_type=="tiktok_upload_video":
+    tiktok_id=payload.get("tiktok_upload_id");upload=self.services.tiktok_uploads.get(ws.id,tiktok_id) if tiktok_id else None
+    if not upload:raise ValueError("Scheduled TikTok upload record was not found")
+    if upload.status in {"cancelled","completed"}:continue
    try:run=self.runs.create_for_occurrence(item,occurrence,None)
    except IntegrityError:continue
    try:job=self.services.queue.enqueue(user,ws,item.job_type,payload,project)
@@ -49,8 +57,13 @@ class ScheduleService:
     self.runs.delete(run.id)
     raise
    run.job_id=job.id;self.runs.save(run)
-   if item.job_type in {"youtube_upload_video","facebook_upload_video"}:
-    upload.job_id=job.id;upload.upload_status="queued";(self.services.youtube_uploads if item.job_type=="youtube_upload_video" else self.services.facebook_uploads).save(upload)
+   if item.job_type in {"youtube_upload_video","facebook_upload_video","instagram_upload_video","tiktok_upload_video"}:
+    upload.job_id=job.id
+    if item.job_type!="tiktok_upload_video":upload.upload_status="queued"
+    if item.job_type=="youtube_upload_video":self.services.youtube_uploads.save(upload)
+    elif item.job_type=="facebook_upload_video":self.services.facebook_uploads.save(upload)
+    elif item.job_type=="instagram_upload_video":self.services.instagram_uploads.save(upload)
+    else:upload.status="queued";self.services.tiktok_uploads.save(upload)
    item.last_enqueued_at=item.last_run_at=now
    if item.schedule_type=="one_time":item.status="completed";item.is_active=False;item.next_run_at=None
    else:item.next_run_at=rrulestr(item.recurrence_rule,dtstart=occurrence.astimezone(ZoneInfo(item.timezone))).after(occurrence.astimezone(ZoneInfo(item.timezone))).astimezone(timezone.utc)

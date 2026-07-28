@@ -1,10 +1,10 @@
 import json
 from datetime import datetime, timedelta, timezone
 from app.queueing.enums import JobPriority,JobStatus,transition
-from app.queueing.models import NoopPayload,ValidateContentPayload,ScanProjectPayload,ValidateAccountPayload,ScheduledPublishPlaceholderPayload,VerifyYouTubeConnectionPayload,YouTubeUploadPayload,YouTubePostUploadPayload,FacebookUploadPayload
+from app.queueing.models import NoopPayload,ValidateContentPayload,ScanProjectPayload,ValidateAccountPayload,ScheduledPublishPlaceholderPayload,VerifyYouTubeConnectionPayload,YouTubeUploadPayload,YouTubePostUploadPayload,FacebookUploadPayload,InstagramUploadPayload,TikTokUploadPayload
 from app.queueing.retry import retry_at
 from app.services.permissions import require_workspace
-PAYLOADS={"noop":NoopPayload,"validate_content":ValidateContentPayload,"scan_project":ScanProjectPayload,"validate_account":ValidateAccountPayload,"scheduled_publish_placeholder":ScheduledPublishPlaceholderPayload,"verify_youtube_connection":VerifyYouTubeConnectionPayload,"youtube_upload_video":YouTubeUploadPayload,"youtube_upload_thumbnail":YouTubePostUploadPayload,"youtube_upload_playlists":YouTubePostUploadPayload,"facebook_upload_video":FacebookUploadPayload}
+PAYLOADS={"noop":NoopPayload,"validate_content":ValidateContentPayload,"scan_project":ScanProjectPayload,"validate_account":ValidateAccountPayload,"scheduled_publish_placeholder":ScheduledPublishPlaceholderPayload,"verify_youtube_connection":VerifyYouTubeConnectionPayload,"youtube_upload_video":YouTubeUploadPayload,"youtube_upload_thumbnail":YouTubePostUploadPayload,"youtube_upload_playlists":YouTubePostUploadPayload,"facebook_upload_video":FacebookUploadPayload,"instagram_upload_video":InstagramUploadPayload,"tiktok_upload_video":TikTokUploadPayload}
 class JobQueueService:
  def __init__(self,jobs,services,settings):self.jobs,self.services,self.settings=jobs,services,settings
  def enqueue(self,user,workspace,job_type,payload,project=None,content=None,priority=None,max_attempts=None):

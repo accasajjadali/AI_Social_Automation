@@ -69,6 +69,20 @@ def build_parser():
  a=fbs.add_parser("upload-list");a.add_argument("--workspace",required=True);a.add_argument("--account");a.add_argument("--status");a.add_argument("--limit",type=int,default=100)
  for name in ("upload-retry","upload-cancel"):
   a=fbs.add_parser(name);a.add_argument("--workspace",required=True);a.add_argument("upload_id")
+ ig=s.add_parser("instagram");igs=ig.add_subparsers(dest="sub",required=True)
+ a=igs.add_parser("upload");a.add_argument("--workspace",required=True);a.add_argument("--project");a.add_argument("--account",required=True);a.add_argument("--file",required=True);a.add_argument("--caption",required=True)
+ a=igs.add_parser("schedule");a.add_argument("--workspace",required=True);a.add_argument("--project",required=True);a.add_argument("--account",required=True);a.add_argument("--file",required=True);a.add_argument("--caption",required=True);a.add_argument("--publish-at",required=True);a.add_argument("--timezone",required=True)
+ a=igs.add_parser("upload-status");a.add_argument("--workspace",required=True);a.add_argument("upload_id")
+ a=igs.add_parser("upload-list");a.add_argument("--workspace",required=True)
+ for name in ("upload-retry","upload-cancel"):
+  a=igs.add_parser(name);a.add_argument("--workspace",required=True);a.add_argument("upload_id")
+ tk=s.add_parser("tiktok");tks=tk.add_subparsers(dest="sub",required=True)
+ a=tks.add_parser("upload");a.add_argument("--workspace",required=True);a.add_argument("--project");a.add_argument("--account",required=True);a.add_argument("--file",required=True);a.add_argument("--caption",default="");a.add_argument("--privacy",default="private");a.add_argument("--allow-comments",default=False);a.add_argument("--allow-duet",default=False);a.add_argument("--allow-stitch",default=False)
+ a=tks.add_parser("schedule");a.add_argument("--workspace",required=True);a.add_argument("--project",required=True);a.add_argument("--account",required=True);a.add_argument("--file",required=True);a.add_argument("--caption",default="");a.add_argument("--privacy",default="private");a.add_argument("--publish-at",required=True);a.add_argument("--timezone",required=True)
+ a=tks.add_parser("upload-status");a.add_argument("--workspace",required=True);a.add_argument("upload_id")
+ a=tks.add_parser("upload-list");a.add_argument("--workspace",required=True)
+ for name in ("upload-retry","upload-cancel"):
+  a=tks.add_parser(name);a.add_argument("--workspace",required=True);a.add_argument("upload_id")
  a=s.add_parser("scan");a.add_argument("--workspace",required=True);a.add_argument("--project",required=True)
  sc=s.add_parser("schedule");ss=sc.add_subparsers(dest="sub",required=True)
  for name in ("create-once","create-recurring"):
@@ -243,6 +257,40 @@ def main(argv=None):
     else:c.account_service.remove(user,ws,item.id);print("✓ Account removed")
   except (ValueError, PermissionError, IntegrityError) as error:
    print(f"[FAIL] Account {args.sub}: {error}");return 1
+  return 0
+ if args.command=="tiktok":
+  try:
+   ws=_ws(c,user,args.workspace,"viewer" if args.sub in {"upload-status","upload-list"} else "manager")
+   if args.sub=="upload":
+    account=c.account_service.get(user,ws,args.account);project=_project(c,ws,args.project) if args.project else None;item=c.tiktok_upload_service.create(user,ws,account,args.file,args.caption,args.privacy,args.allow_comments,args.allow_duet,args.allow_stitch,project);job=c.queue.enqueue(user,ws,"tiktok_upload_video",{"workspace_id":ws.id,"social_account_id":account.id,"tiktok_upload_id":item.id},project);print(f"TikTok upload queued: {item.id}\nJob ID: {job.id}")
+   elif args.sub=="schedule":
+    account=c.account_service.get(user,ws,args.account);project=_project(c,ws,args.project);item,schedule=c.tiktok_upload_service.schedule(user,ws,account,args.file,args.caption,args.publish_at,args.timezone,project,args.privacy);print(f"TikTok upload scheduled: {item.id}\nSchedule ID: {schedule.id}")
+   elif args.sub=="upload-status":
+    item=c.tiktok_uploads.get(ws.id,args.upload_id)
+    if not item:raise ValueError("Upload not found")
+    print(f"Upload ID: {item.id}\nStatus: {item.status}\nProgress: {item.progress}%\nAttempts: {item.attempts}\nPrivacy: {item.privacy_level}\nPublish ID: {item.tiktok_publish_id or 'pending'}\nVideo ID: {item.tiktok_video_id or 'pending'}\nShare URL: {item.tiktok_share_url or 'pending'}\nError: {item.safe_error or 'none'}")
+   elif args.sub=="upload-list":
+    for item in c.tiktok_uploads.list(ws.id):print(f"{item.id}\t{item.status}\t{item.progress}%")
+   elif args.sub=="upload-retry":item,job=c.tiktok_upload_service.retry(user,ws,args.upload_id);print(f"TikTok retry queued: {job.id}")
+   else:print(c.tiktok_upload_service.cancel(user,ws,args.upload_id).status)
+  except (ValueError,PermissionError) as error:print(f"[FAIL] TikTok {args.sub}: {error}");return 1
+  return 0
+ if args.command=="instagram":
+  try:
+   ws=_ws(c,user,args.workspace,"viewer" if args.sub in {"upload-status","upload-list"} else "manager")
+   if args.sub=="upload":
+    account=c.account_service.get(user,ws,args.account);project=_project(c,ws,args.project) if args.project else None;item,job=c.instagram_upload_service.queue(user,ws,account,args.file,args.caption,project);print(f"Instagram upload queued: {item.id}\nJob ID: {job.id}")
+   elif args.sub=="schedule":
+    account=c.account_service.get(user,ws,args.account);project=_project(c,ws,args.project);item,schedule=c.instagram_upload_service.schedule(user,ws,account,args.file,args.caption,args.publish_at,args.timezone,project);print(f"Instagram upload scheduled: {item.id}\nSchedule ID: {schedule.id}")
+   elif args.sub=="upload-status":
+    item=c.instagram_uploads.get(ws.id,args.upload_id)
+    if not item:raise ValueError("Upload not found")
+    print(f"Upload ID: {item.id}\nStatus: {item.upload_status}\nProgress: {item.upload_progress}%\nMedia ID: {item.instagram_media_id or 'pending'}\nPermalink: {item.instagram_permalink or 'pending'}\nAttempts: {item.attempt_count}/{item.max_attempts}\nError: {item.safe_error_message or 'none'}")
+   elif args.sub=="upload-list":
+    for item in c.instagram_uploads.list(ws.id):print(f"{item.id}\t{item.upload_status}\t{item.upload_progress}%")
+   elif args.sub=="upload-retry":item,job=c.instagram_upload_service.retry(user,ws,args.upload_id);print(f"Instagram retry queued: {job.id}")
+   else:print(c.instagram_uploads.cancel(ws.id,args.upload_id).upload_status)
+  except (ValueError,PermissionError) as error:print(f"[FAIL] Instagram {args.sub}: {error}");return 1
   return 0
  if args.command=="facebook":
   try:

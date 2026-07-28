@@ -7,3 +7,4 @@ from app.workers.handlers.verify_youtube_connection import verify_youtube_connec
 from app.workers.handlers.youtube_upload_video import youtube_upload_video
 from app.workers.handlers.youtube_upload_thumbnail import youtube_upload_thumbnail
 from app.workers.handlers.youtube_upload_playlists import youtube_upload_playlists
+from app.workers.handlers.facebook_upload_video import facebook_upload_video

@@ -2,7 +2,9 @@ from uuid import uuid4
 from app.database.models import InstagramUpload
 class InstagramUploadRepository:
  def __init__(self,sessions):self.sessions=sessions
- def create(self,**d):
+ def create(self,session=None,commit=True,**d):
+  if session is not None:
+   x=InstagramUpload(id=str(uuid4()),**d);session.add(x);session.flush();return x
   with self.sessions() as s:x=InstagramUpload(id=str(uuid4()),**d);s.add(x);s.commit();s.refresh(x);return x
  def get(self,w,id):
   with self.sessions() as s:return s.query(InstagramUpload).filter_by(workspace_id=w,id=id).one_or_none()

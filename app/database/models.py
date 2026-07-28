@@ -123,6 +123,14 @@ class InstagramUpload(Base):
 class TikTokUpload(Base):
     __tablename__="tiktok_uploads"
     id: Mapped[str]=mapped_column(String(36),primary_key=True);workspace_id: Mapped[str]=mapped_column(String(36),index=True);project_id: Mapped[str|None]=mapped_column(String(36),nullable=True);connected_account_id: Mapped[str]=mapped_column(String(36),index=True);local_file_path: Mapped[str]=mapped_column(Text);caption: Mapped[str]=mapped_column(Text,default="");privacy_level: Mapped[str]=mapped_column(String(32),default="private");allow_comments: Mapped[bool]=mapped_column(Boolean,default=False);allow_duet: Mapped[bool]=mapped_column(Boolean,default=False);allow_stitch: Mapped[bool]=mapped_column(Boolean,default=False);status: Mapped[str]=mapped_column(String(32),default="queued");progress: Mapped[int]=mapped_column(Integer,default=0);attempts: Mapped[int]=mapped_column(Integer,default=0);safe_error: Mapped[str|None]=mapped_column(Text,nullable=True);tiktok_publish_id: Mapped[str|None]=mapped_column(String(128),nullable=True);tiktok_video_id: Mapped[str|None]=mapped_column(String(128),nullable=True);tiktok_share_url: Mapped[str|None]=mapped_column(Text,nullable=True);schedule_id: Mapped[str|None]=mapped_column(String(36),nullable=True);created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc));updated_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc));completed_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+class PublishProject(Base):
+    __tablename__="publish_projects"
+    id: Mapped[str]=mapped_column(String(36),primary_key=True);workspace_id: Mapped[str]=mapped_column(String(36),index=True);status: Mapped[str]=mapped_column(String(16),default="pending");source_media_path: Mapped[str]=mapped_column(Text);title: Mapped[str|None]=mapped_column(String(255),nullable=True);description: Mapped[str|None]=mapped_column(Text,nullable=True);created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc));updated_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),onupdate=lambda:datetime.now(timezone.utc))
+
+class PublishProjectItem(Base):
+    __tablename__="publish_project_items";__table_args__=(UniqueConstraint("publish_project_id","platform","platform_upload_id",name="uq_publish_project_platform_upload"),)
+    id: Mapped[str]=mapped_column(String(36),primary_key=True);publish_project_id: Mapped[str]=mapped_column(String(36),ForeignKey("publish_projects.id"),index=True);platform: Mapped[str]=mapped_column(String(16));platform_upload_id: Mapped[str]=mapped_column(String(36));created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
+
 class Job(Base):
     __tablename__ = "jobs"
     id: Mapped[str] = mapped_column(String(36), primary_key=True)

@@ -131,6 +131,31 @@ class PublishProjectItem(Base):
     __tablename__="publish_project_items";__table_args__=(UniqueConstraint("publish_project_id","platform","platform_upload_id",name="uq_publish_project_platform_upload"),)
     id: Mapped[str]=mapped_column(String(36),primary_key=True);publish_project_id: Mapped[str]=mapped_column(String(36),ForeignKey("publish_projects.id"),index=True);platform: Mapped[str]=mapped_column(String(16));platform_upload_id: Mapped[str]=mapped_column(String(36));created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
 
+class MediaAsset(Base):
+    __tablename__ = "media_assets"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(36), ForeignKey("workspaces.id"), index=True)
+    media_type: Mapped[str] = mapped_column(String(16))
+    source_path: Mapped[str] = mapped_column(Text)
+    canonical_path: Mapped[str] = mapped_column(Text, index=True)
+    filename: Mapped[str] = mapped_column(String(255))
+    extension: Mapped[str] = mapped_column(String(32))
+    mime_type: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    file_size_bytes: Mapped[int] = mapped_column(Integer)
+    content_hash: Mapped[str] = mapped_column(String(128), index=True)
+    hash_algorithm: Mapped[str] = mapped_column(String(32), default="sha256")
+    status: Mapped[str] = mapped_column(String(16), default="active")
+    duration_seconds: Mapped[float | None] = mapped_column(nullable=True)
+    width: Mapped[int | None] = mapped_column(Integer, nullable=True); height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    frame_rate: Mapped[float | None] = mapped_column(nullable=True)
+    video_codec: Mapped[str | None] = mapped_column(String(64), nullable=True); audio_codec: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    audio_sample_rate: Mapped[int | None] = mapped_column(Integer, nullable=True); audio_channels: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    bit_rate: Mapped[int | None] = mapped_column(Integer, nullable=True); format_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    title: Mapped[str | None] = mapped_column(String(255), nullable=True); description: Mapped[str | None] = mapped_column(Text, nullable=True); notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda:datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda:datetime.now(timezone.utc), onupdate=lambda:datetime.now(timezone.utc))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
 class Job(Base):
     __tablename__ = "jobs"
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -175,3 +200,52 @@ class Schedule(Base):
 class ScheduleRun(Base):
     __tablename__="schedule_runs";__table_args__=(UniqueConstraint("schedule_id","scheduled_occurrence_at",name="uq_schedule_occurrence"),)
     id: Mapped[str]=mapped_column(String(36),primary_key=True);schedule_id: Mapped[str]=mapped_column(String(36),ForeignKey("schedules.id"),index=True);workspace_id: Mapped[str]=mapped_column(String(36),index=True);project_id: Mapped[str]=mapped_column(String(36),index=True);scheduled_occurrence_at: Mapped[datetime]=mapped_column(DateTime(timezone=True));job_id: Mapped[str|None]=mapped_column(String(36),nullable=True);youtube_upload_id: Mapped[str|None]=mapped_column(String(36),nullable=True,index=True);status: Mapped[str]=mapped_column(String(16),default="enqueued");created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
+
+
+class EditingProjectRecord(Base):
+    """Explicit local editing project header; rational values never use floats."""
+    __tablename__ = "editing_projects"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    workspace_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String(255))
+    frame_rate_numerator: Mapped[int] = mapped_column(Integer)
+    frame_rate_denominator: Mapped[int] = mapped_column(Integer)
+    duration_numerator: Mapped[int] = mapped_column(Integer, default=0)
+    duration_denominator: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class EditingTrackRecord(Base):
+    __tablename__ = "editing_tracks"
+    __table_args__ = (UniqueConstraint("project_id", "position", name="uq_editing_track_position"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    project_id: Mapped[str] = mapped_column(String(36), ForeignKey("editing_projects.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(255)); track_type: Mapped[str] = mapped_column(String(16)); position: Mapped[int] = mapped_column(Integer)
+
+
+class EditingClipRecord(Base):
+    __tablename__ = "editing_clips"
+    __table_args__ = (UniqueConstraint("track_id", "position", name="uq_editing_clip_position"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    track_id: Mapped[str] = mapped_column(String(36), ForeignKey("editing_tracks.id", ondelete="CASCADE"), index=True)
+    media_asset_id: Mapped[str] = mapped_column(String(36), ForeignKey("media_assets.id"), index=True)
+    position: Mapped[int] = mapped_column(Integer)
+    timeline_start_numerator: Mapped[int] = mapped_column(Integer); timeline_start_denominator: Mapped[int] = mapped_column(Integer)
+    source_in_numerator: Mapped[int] = mapped_column(Integer); source_in_denominator: Mapped[int] = mapped_column(Integer)
+    source_out_numerator: Mapped[int] = mapped_column(Integer); source_out_denominator: Mapped[int] = mapped_column(Integer)
+    muted: Mapped[bool] = mapped_column(Boolean, default=False); gain_millibels: Mapped[int] = mapped_column(Integer, default=0)
+    fade_in_start_numerator: Mapped[int | None] = mapped_column(Integer, nullable=True); fade_in_start_denominator: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fade_in_duration_numerator: Mapped[int | None] = mapped_column(Integer, nullable=True); fade_in_duration_denominator: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fade_out_start_numerator: Mapped[int | None] = mapped_column(Integer, nullable=True); fade_out_start_denominator: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    fade_out_duration_numerator: Mapped[int | None] = mapped_column(Integer, nullable=True); fade_out_duration_denominator: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    normalize: Mapped[bool] = mapped_column(Boolean, default=False); duck_against: Mapped[str | None] = mapped_column(String(36), nullable=True)
+
+
+class EditingSubtitleCueRecord(Base):
+    __tablename__ = "editing_subtitle_cues"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    track_id: Mapped[str] = mapped_column(String(36), ForeignKey("editing_tracks.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer); text: Mapped[str] = mapped_column(Text)
+    start_numerator: Mapped[int] = mapped_column(Integer); start_denominator: Mapped[int] = mapped_column(Integer)
+    end_numerator: Mapped[int] = mapped_column(Integer); end_denominator: Mapped[int] = mapped_column(Integer)

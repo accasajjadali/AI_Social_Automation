@@ -8,6 +8,59 @@ class Base(DeclarativeBase):
     pass
 
 
+class PublishingQueueEntry(Base):
+    """Strict Stage 6 publishing queue persistence; no credential payload."""
+    __tablename__ = "publishing_queue_entries"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(36), ForeignKey("workspaces.id"), index=True)
+    scheduled_publication_id: Mapped[str] = mapped_column(String(64), index=True)
+    status: Mapped[str] = mapped_column(String(32), index=True)
+    attempt_generation: Mapped[int] = mapped_column(Integer, default=0)
+    available_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True, nullable=True)
+    safe_error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    safe_error_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    external_publication_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+    __table_args__ = (UniqueConstraint("workspace_id", "scheduled_publication_id", name="uq_publishing_queue_identity"),)
+
+class DesktopPublishingSchedule(Base):
+    """Durable secret-free one-time desktop scheduling intent."""
+    __tablename__ = "desktop_publishing_schedules"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(36), ForeignKey("workspaces.id"), index=True)
+    scheduled_publication_id: Mapped[str] = mapped_column(String(64), index=True)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    timezone_name: Mapped[str] = mapped_column(String(64))
+    state: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    claim_token: Mapped[str | None] = mapped_column(String(96), nullable=True)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    dispatched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    safe_error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+    __table_args__ = (UniqueConstraint("workspace_id", "scheduled_publication_id", name="uq_desktop_schedule_identity"),)
+
+
+class RemoteDispatchActivation(Base):
+    """Secret-free, per-account remote-dispatch gate; offline by default."""
+    __tablename__ = "remote_dispatch_activations"
+    __table_args__ = (UniqueConstraint("workspace_id", "platform", "account_id", name="uq_remote_dispatch_account"),)
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(36), ForeignKey("workspaces.id"), index=True)
+    platform: Mapped[str] = mapped_column(String(16), index=True)
+    account_id: Mapped[str] = mapped_column(String(36), index=True)
+    channel_id: Mapped[str] = mapped_column(String(128))
+    mode: Mapped[str] = mapped_column(String(32), default="offline", index=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    safe_reason: Mapped[str | None] = mapped_column(String(96), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
 class ContentAssetRecord(Base):
     __tablename__ = "content_assets"
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -106,6 +159,65 @@ class SocialAccount(Base):
 class CredentialRecord(Base):
     __tablename__="credential_records"
     id: Mapped[str]=mapped_column(String(36),primary_key=True);social_account_id: Mapped[str]=mapped_column(String(36),ForeignKey("social_accounts.id"),unique=True,index=True);provider: Mapped[str]=mapped_column(String(32));encrypted_credentials: Mapped[str]=mapped_column(Text);scopes: Mapped[str]=mapped_column(Text);created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc));updated_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),onupdate=lambda:datetime.now(timezone.utc));last_refreshed_at: Mapped[datetime|None]=mapped_column(DateTime(timezone=True),nullable=True)
+
+class PublishingAccountConnection(Base):
+    """Secret-free desktop connection metadata.
+
+    Credential bytes deliberately remain in an injected store and are never a
+    column on this table.  The account foreign key also makes cleanup explicit
+    when an account is removed through a future account-management workflow.
+    """
+    __tablename__ = "publishing_account_connections"
+    account_id: Mapped[str] = mapped_column(String(36), ForeignKey("social_accounts.id", ondelete="CASCADE"), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(36), index=True)
+    platform: Mapped[str] = mapped_column(String(16))
+    credential_id: Mapped[str] = mapped_column(String(128), unique=True, index=True)
+    state: Mapped[str] = mapped_column(String(16), default="configured")
+    safe_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class YouTubePilotEvidence(Base):
+    """Secret-free, local audit record for a controlled YouTube pilot.
+
+    This deliberately records only identifiers and approval/readiness states.
+    It is not an execution switch and cannot contain credential material.
+    """
+    __tablename__ = "youtube_pilot_evidence"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(36), index=True)
+    social_account_id: Mapped[str] = mapped_column(String(36), index=True)
+    legacy_upload_id: Mapped[str] = mapped_column(String(36), unique=True, index=True)
+    youtube_video_id: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    privacy_status: Mapped[str] = mapped_column(String(16))
+    channel_id: Mapped[str] = mapped_column(String(128))
+    channel_verification: Mapped[str] = mapped_column(String(32), default="historical")
+    privacy_verification: Mapped[str] = mapped_column(String(32), default="historical")
+    authorization_state: Mapped[str] = mapped_column(String(32), default="pending")
+    final_confirmation: Mapped[bool] = mapped_column(Boolean, default=False)
+    test_channel_approved: Mapped[bool] = mapped_column(Boolean, default=False)
+    test_media_approved: Mapped[bool] = mapped_column(Boolean, default=False)
+    kill_switch_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    credential_readiness: Mapped[str] = mapped_column(String(32), default="unavailable")
+    governance_readiness: Mapped[str] = mapped_column(String(32), default="pending")
+    transport_readiness: Mapped[str] = mapped_column(String(32), default="disabled")
+    recovery_outcome: Mapped[str] = mapped_column(String(48), default="not_required")
+    approved_media_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    one_file_only: Mapped[bool] = mapped_column(Boolean, default=True)
+    private_only: Mapped[bool] = mapped_column(Boolean, default=True)
+    scheduling_allowed: Mapped[bool] = mapped_column(Boolean, default=False)
+    batch_allowed: Mapped[bool] = mapped_column(Boolean, default=False)
+    retry_after_ambiguous_allowed: Mapped[bool] = mapped_column(Boolean, default=False)
+    pilot_transport_configured: Mapped[bool] = mapped_column(Boolean, default=False)
+    pilot_execution_state: Mapped[str] = mapped_column(String(32), default="not_started")
+    pilot_attempt_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    pilot_video_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    pilot_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    safe_audit_code: Mapped[str] = mapped_column(String(64), default="legacy_imported")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
 class YouTubeUpload(Base):
     __tablename__="youtube_uploads"

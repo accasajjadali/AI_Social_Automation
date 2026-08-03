@@ -1,38 +1,109 @@
-# Social Media Automation Platform
+# AI Media Studio / Social Media Automation Platform
 
-Approved Phase 2.5 local platform with YAML settings, Pydantic validation, SQLite through SQLAlchemy, Argon2 password hashing, local CLI sessions, workspaces, projects, scoped content, JSON manifests, lifecycle validation, and audit events.
+This is a Windows-focused, local desktop application and local CLI for media
+library management, video editing, local publishing preparation, and durable
+queue records. It is not a cloud service and does not expose an HTTP API.
 
-Users can belong to multiple workspaces. Workspaces isolate projects and content. Roles are owner, admin, manager, member, and viewer.
+## Supported runtime
 
-## Explicitly out of scope
+- Windows 10 or Windows 11, 64-bit.
+- CPython 3.11 through 3.14. The desktop launcher checks this range before Qt
+  starts; unsupported runtimes exit with an actionable message.
+- A virtual environment is recommended. The verified development environment is
+  `.venv\\Scripts\\python.exe` on Windows.
+- PySide6 is required for the desktop UI. FFmpeg/FFprobe are optional until a
+  workflow that needs them is selected; configure their paths in Settings.
 
-This repository does **not** implement social-media uploads, OAuth, an internal HTTP API, AI generation, scheduler execution, a dashboard, or analytics collection. Social accounts are database placeholders only.
-
-## Local job queue
-
-The platform includes a durable SQLite job queue and local worker engine. Supported handlers are `noop`, `validate_content`, and `scan_project`; all run through a registry. Jobs use `pending`, `running`, `completed`, `failed`, `retry_wait`, and `cancelled` states. Higher priority jobs are claimed first, with FIFO ordering at equal priority. Retryable failures use capped exponential backoff and stale locks can be recovered. SQLite locking is appropriate for local workers, not distributed worker clusters.
-
-```powershell
-social-media-platform job enqueue-scan --workspace my-workspace --project my-project
-social-media-platform job list --workspace my-workspace
-social-media-platform worker run-once
-```
-
-## Setup and commands
-
-Install the declared dependencies in your own Python environment, then run:
+Install development dependencies from the repository root:
 
 ```powershell
-social-media-platform setup-admin
-social-media-platform login
-social-media-platform workspace create --name "My workspace"
-social-media-platform project create --workspace my-workspace --name "My project"
-social-media-platform scan --workspace my-workspace --project my-project
-social-media-platform list-content --workspace my-workspace --project my-project
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 ```
 
-Configuration lives in `app/config/default.yaml`. SQLite through SQLAlchemy is the operational database at `data/social_automation.db`; audit events are persisted as `AuditEvent` records. Videos scanned from a selected project’s `READY` folder remain there, and manifests include workspace/project identity.
+Run tests and compilation checks:
 
-`social-media-platform migrate-phase2` is a superuser-only, idempotent migration helper. It never silently assigns or deletes legacy media; legacy paths with media are flagged for explicit handling.
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m compileall -q app tests
+```
 
-See [docs/architecture.md](docs/architecture.md) for boundaries and lifecycle rules.
+Run the local CLI:
+
+```powershell
+.\.venv\Scripts\social-media-platform.exe setup-admin
+.\.venv\Scripts\social-media-platform.exe login
+```
+
+The desktop entry point is `app.gui.application:run`. It uses the local desktop
+composition and starts with remote publishing disabled. A PyInstaller
+one-folder executable has been built and launched locally, but it has not
+passed an interactive clean-machine launch/restart acceptance. No installer or
+signing artifact exists. See
+[Windows setup](docs/windows-setup.md) and
+[release governance](docs/release-governance.md).
+
+## What works locally
+
+| Area | Current status |
+| --- | --- |
+| Media library, import, project/timeline editing, subtitles, audio planning, and render planning | Local desktop functionality with repository-backed state. |
+| SQLite queue, retry state, cancellation, and recovery records | Local durable functionality. |
+| Publishing domain, account presentation, draft composition, schedules, and publishing queue UI | Local/offline by default. Controlled activation is fail-closed and does not bind a transport in normal desktop composition. |
+| YouTube legacy upload service | Source and mocked tests exist; it requires separately configured Google credentials and is not wired into the Stage 6 desktop composition. |
+| Facebook and Instagram publishing | Local records and mocked boundaries exist; no configured Graph client is supplied. |
+| TikTok publishing | Local records/worker boundary exist; the transport is intentionally unconfigured. |
+| Controlled YouTube private pilot | One manually authorized private pilot completed with safe local evidence. General desktop publishing remains disabled. |
+| OAuth onboarding from the desktop | Explicit YouTube reconnect/onboarding stores credentials only in Windows Credential Manager; it does not enable publishing. |
+| Installer, automatic updates, cloud sync, analytics, AI generation | Not supported. |
+
+No command, test, or normal desktop startup should make a network request,
+launch a browser, upload media, or publish to an account without future,
+explicitly approved production integration work.
+
+## Configuration and local data
+
+`app/config/default.yaml` is the checked-in default configuration. It defines
+the SQLite path, content/workspace roots, queue/scheduler settings, supported
+video extensions, and optional YouTube settings. The application currently does
+not document or consume environment-variable overrides.
+
+For a repository-root install, local paths default to:
+
+- Database: `data/social_automation.db`
+- Local CLI session: `data/local-session.json`
+- Credential key path: `data/secrets/credential.key`
+- Content root: `content/`
+- Workspace storage: `content/workspaces/`
+- Log directory: `logs/`
+
+These files are local operational data. Do not commit database files, media,
+session files, credential keys, credentials, logs, or `.venv` content. Current
+Stage 7 provides local, secret-free backup/restore, diagnostics, migration, and
+rotating-log services. The desktop Operations page presents local health,
+diagnostics export, backup, and confirmation-gated restore; use the documented
+procedure in `docs/operations.md`, handle all local data as sensitive, and
+never copy an active database outside that procedure.
+
+## Security boundaries
+
+Widgets receive injected controllers and immutable presentation state; they do
+not own repositories, platform adapters, or credential providers. Stage 6
+publishing adapters are deterministic fakes. Credential material must never be
+placed in UI state, queue payloads, logs, manifests, audit details, or tests.
+
+Desktop YouTube connect/reconnect uses Windows Credential Manager and keeps
+only opaque references in local SQLite data. Legacy encrypted records remain
+opaque and are never exported or silently migrated. Never place OAuth client
+secrets, access tokens, refresh tokens, or API keys in the repository, YAML
+configuration, documentation, or command history.
+
+## More documentation
+
+- [Architecture](docs/architecture.md)
+- [Windows setup and operations](docs/windows-setup.md)
+- [Platform support matrix](docs/platform-support.md)
+- [Release governance](docs/release-governance.md)
+- [Windows build evidence](docs/windows-build-evidence.md)
+- [Stage 8 release handoff](docs/release-manifest.md)
+- [Version 0.2.0 release notes](RELEASE_NOTES_v0.2.0.md)
+- [Final project status](FINAL_PROJECT_STATUS.md)

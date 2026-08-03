@@ -1,7 +1,9 @@
 """YAML-backed, Pydantic-checked settings."""
 from pathlib import Path
+import sys
 import yaml
 from pydantic import BaseModel, Field, field_validator
+from app.runtime_paths import resource_path, user_data_root
 
 
 class AppSettings(BaseModel):
@@ -18,6 +20,7 @@ class AppSettings(BaseModel):
     manifest_version: int = Field(ge=1)
     queue: "QueueSettings"
     scheduler: "SchedulerSettings"
+    ai: "AiSettings" = Field(default_factory=lambda: AiSettings())
     youtube_oauth_callback_port: int = Field(default=8765, ge=1, le=65535)
     credential_key_path: Path
     youtube_oauth_scopes: list[str] = Field(min_length=1)
@@ -39,8 +42,8 @@ class AppSettings(BaseModel):
 
 
 def load_settings(path: Path | None = None, root: Path | None = None) -> AppSettings:
-    project_root = root or Path(__file__).resolve().parents[2]
-    source = path or Path(__file__).with_name("default.yaml")
+    project_root = root or (user_data_root() if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2])
+    source = path or resource_path("app/config/default.yaml")
     data = yaml.safe_load(source.read_text(encoding="utf-8"))
     settings = AppSettings.model_validate(data)
     return settings.model_copy(update={
@@ -67,3 +70,10 @@ class SchedulerSettings(BaseModel):
     scheduler_poll_interval_seconds: float = Field(default=30, gt=0)
     scheduler_batch_size: int = Field(default=25, ge=1)
     scheduler_stale_run_timeout_seconds: int = Field(default=900, gt=0)
+
+class AiSettings(BaseModel):
+    """Secret-free local selection defaults for the provider abstraction."""
+    default_provider: str | None = "mock"
+    feature_provider_overrides: dict[str, str] = Field(default_factory=dict)
+    temperature: float = Field(default=0.2, ge=0, le=2)
+    max_tokens: int = Field(default=1024, ge=1)

@@ -1,13 +1,92 @@
 # Architecture
 
-The platform is local-first and CLI-driven. SQLite through SQLAlchemy is the operational database. Users authenticate with Argon2 password hashes and a local session file containing only the active user ID. This is local-installation authentication, not internet-facing security.
+## Product boundary
 
-Workspaces own memberships, projects, social-account placeholders, and content. Permissions are enforced by services: owner/admin manage members; manager manages projects/accounts/content; member manages project content; viewer is read-only. Projects use `content/workspaces/<workspace>/projects/<project>/` lifecycle folders. JSON manifests are exports only.
+The project is a local Windows desktop application plus a local CLI. SQLite is
+the operational store. It is not an internet-facing service, cloud deployment,
+or distributed worker system.
 
-Lifecycle remains `READY -> SCHEDULED -> POSTED`, with `READY -> FAILED`, `SCHEDULED -> FAILED`, and `FAILED -> READY`. There is no internal HTTP API, OAuth, platform upload, scheduler execution, dashboard, analytics, or AI execution. Social accounts are placeholders for future OAuth.
+The core local workflow is media import and management, editing-project
+persistence, timeline/subtitle/audio planning, render planning, and local
+publishing preparation. Workspaces own projects, content, accounts, and
+permission-scoped records.
 
-`migrate-phase2` is superuser-only, creates an explicit migration workspace/projects idempotently, preserves database records, and flags legacy media paths rather than assigning or deleting media automatically.
+## Composition roots
 
-## Queue and workers
+Two composition roots currently exist for different surfaces:
 
-`jobs` is a SQLite table. A worker claims the highest-priority eligible pending job by conditionally changing it to running in a transaction, which prevents a second local worker from claiming the same record. Failed retryable work becomes `retry_wait` using capped exponential backoff; maintenance promotes due jobs, and stale locks are recovered after the configured timeout. Workers use only the registered `noop`, `validate_content`, and `scan_project` handlers. Future scheduler and upload job names are documented only; neither scheduler execution nor platform uploads exist.
+- `app/services/container.py:ServiceContainer.build()` builds the established
+  local CLI service graph. It initializes additive SQLite schema support and
+  legacy platform/upload services.
+- `app/application/composition.py:compose_application()` builds injected
+  desktop controllers and presentation services. It is intentionally testable
+  and does not let widgets create repositories, sessions, credential providers,
+  or adapters.
+
+The Stage 7 desktop bootstrap bridges these roots for a local/offline desktop
+runtime. It is deliberately not a replacement for a future approved live
+credential or platform-adapter composition.
+
+## Desktop boundaries
+
+- `app/application/` contains Qt-free controllers, state, lifecycle, and
+  orchestration.
+- `app/gui/` renders injected controller state and forwards user actions.
+- `app/domain/` contains immutable validated values and editing models.
+- `app/repositories/` contains persistence boundaries.
+- `app/database/` contains SQLAlchemy models and additive SQLite initialization.
+
+Publishing widgets render immutable state only. They must not receive raw
+credentials, create sessions, invoke platform SDKs, or make network calls.
+
+## AI provider foundation
+
+Stage 9 adds one injected `AiEngine` to the desktop composition root. Future
+metadata, subtitle, hook, SEO, and image-prompt features must use its
+`AiProvider` protocol rather than importing a vendor SDK. The desktop ships
+with a deterministic local Mock provider only. OpenAI, Gemini, Claude, Grok,
+DeepSeek, and Ollama are registered status-only placeholders with no client,
+SDK, credential lookup, or network behavior. The AI Providers page is
+read-only and exposes safe provider state, never keys or prompt history.
+
+## Publishing and platform status
+
+Stage 6 provides secret-safe publishing values, fake credentials, fake platform
+adapters, local schedules, a persistent publishing queue, retry/cancellation,
+and Qt-free orchestration. It is designed for deterministic offline testing.
+
+The older YouTube service contains a Google-client upload path; it remains a
+separate legacy/CLI-oriented implementation and requires external configuration.
+Facebook and Instagram publication boundaries intentionally report that clients
+are not configured. TikTok's transport boundary intentionally raises
+`NotImplementedError`. The normal supported desktop workflow is offline; one
+separately authorized private YouTube pilot has safe local evidence but did not
+bind a live adapter into normal composition or enable general publishing.
+
+## Persistence and recovery
+
+`create_database()` calls SQLAlchemy metadata creation and performs narrowly
+scoped additive SQLite compatibility updates for deployed legacy schemas.
+Stage 7 adds a forward-only migration ledger plus local secret-free
+backup/restore and diagnostics services. Queue rows provide local recovery and
+stale-attempt protection; this is appropriate for one local installation, not a
+cluster.
+
+## Security and diagnostics
+
+Authentication and local sessions are installation-local. Existing credential
+services must be treated as sensitive local state. Raw tokens, API secrets,
+cookies, and passwords must not appear in queues, UI state, logs, manifests,
+audit details, or source control.
+
+Audit events persist structured local records. Rotating diagnostic logging,
+backup, restore, and formal support operations are local-only and exclude
+credentials and user media by default.
+
+Desktop publishing connection metadata is secret-free. See
+[`credential-storage.md`](credential-storage.md) for the safe-unavailable
+storage policy, lifecycle boundaries, and explicit legacy migration posture.
+
+Local backup, restore, diagnostics, logging retention, and migration policy are
+documented in [`operations.md`](operations.md). These operations remain local
+and exclude credential material and user media by default.

@@ -14,8 +14,13 @@ from app.gui.clip_inspector import ClipInspectorPage
 from app.gui.subtitle_panel import SubtitlePanelPage
 from app.gui.audio_panel import AudioPanelPage
 from app.gui.settings import SettingsPage
+from app.gui.publishing_queue import PublishingQueuePage
+from app.gui.account_connections import AccountConnectionsPage
+from app.gui.publishing_schedule import PublishingSchedulePage
+from app.gui.operations import OperationsPage
+from app.gui.ai_providers import AiProvidersPage
 
-_PAGES = ("Dashboard", "Media Library", "Projects", "Editor", "Export Queue", "Settings")
+_PAGES = ("Dashboard", "Media Library", "Projects", "Editor", "Accounts", "AI Providers", "Publishing Queue", "Schedules", "Operations", "Export Queue", "Settings")
 
 
 class MainWindow(QMainWindow):
@@ -99,6 +104,21 @@ class MainWindow(QMainWindow):
         if name == "Settings" and self.container and self.container.settings_controller:
             self.settings_page = SettingsPage(self.container.settings_controller)
             return self.settings_page
+        if name == "Accounts" and self.container and self.container.account_connections:
+            self.accounts_page = AccountConnectionsPage(self.container.account_connections)
+            return self.accounts_page
+        if name == "AI Providers" and self.container and self.container.ai_providers:
+            self.ai_providers_page = AiProvidersPage(self.container.ai_providers)
+            return self.ai_providers_page
+        if name == "Publishing Queue" and self.container and self.container.publishing:
+            self.publishing_page = PublishingQueuePage(self.container.publishing)
+            return self.publishing_page
+        if name == "Schedules" and self.container and self.container.publishing_scheduler:
+            self.schedule_page = PublishingSchedulePage(self.container.publishing_scheduler)
+            return self.schedule_page
+        if name == "Operations" and self.container and self.container.operations:
+            self.operations_page = OperationsPage(self.container.operations)
+            return self.operations_page
         page = QWidget(); layout = QVBoxLayout(page); title = QLabel(name); title.setStyleSheet("font-size:28px;font-weight:600;"); layout.addWidget(title)
         if name == "Dashboard":
             self.dashboard_label = QLabel(self._dashboard_text()); layout.addWidget(self.dashboard_label)

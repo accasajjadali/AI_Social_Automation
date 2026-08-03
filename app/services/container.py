@@ -65,6 +65,7 @@ class ServiceContainer:
     publish_projects: PublishProjectRepository
     publish_project_items: PublishProjectItemRepository
     publish_project_service: PublishProjectService
+    sessions: object = None
 
     @classmethod
     def build(cls, settings: AppSettings) -> "ServiceContainer":
@@ -85,7 +86,7 @@ class ServiceContainer:
         instagram_uploads=InstagramUploadRepository(sessions)
         tiktok_uploads=TikTokUploadRepository(sessions)
         publish_projects=PublishProjectRepository(sessions);publish_project_items=PublishProjectItemRepository(sessions)
-        container=cls(settings, assets, ingestor, audit, users, workspaces, projects, social_accounts, accounts, account_service, auth, jobs, None, schedules, runs, None, store, youtube, uploads, None, facebook_uploads, None, instagram_uploads, None, tiktok_uploads, TikTokPublishingBoundary(), publish_projects, publish_project_items, None)
+        container=cls(settings, assets, ingestor, audit, users, workspaces, projects, social_accounts, accounts, account_service, auth, jobs, None, schedules, runs, None, store, youtube, uploads, None, facebook_uploads, None, instagram_uploads, None, tiktok_uploads, TikTokPublishingBoundary(), publish_projects, publish_project_items, None, sessions)
         container.queue=JobQueueService(jobs,container,settings.queue)
         container.schedule_service=ScheduleService(schedules,runs,container)
         container.youtube_upload_service=YouTubeUploadService(uploads,container)

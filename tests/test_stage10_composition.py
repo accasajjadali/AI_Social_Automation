@@ -54,3 +54,38 @@ def test_main_window_injects_and_registers_single_stage10_pages(tmp_path):
     assert window.metadata_studio_page.profiles is runtime.application.channel_profiles
     window.close()
     assert runtime.application.shutdown.state.is_complete
+
+
+def test_composed_profile_pages_keep_persistence_and_studio_selector_in_sync(tmp_path):
+    settings = settings_for(tmp_path); workspace = workspace_for(settings)
+    runtime = build_desktop_runtime(settings_loader=lambda *_: settings, workspace_id=workspace.id)
+    QApplication.instance() or QApplication([])
+    window = MainWindow(container=runtime.application, rename_provider=lambda _: None, confirm_delete=lambda: True)
+    profiles = window.channel_profiles_page; studio = window.metadata_studio_page
+    assert profiles.controller.service is studio.profiles
+    assert studio.service.profiles is runtime.application.channel_profile_repository
+
+    profiles.name.setText("Original"); profiles.save()
+    original = runtime.application.channel_profiles.list()[0]
+    profiles.table.selectRow(0); profiles.duplicate()
+    stored = runtime.application.channel_profiles.list()
+    duplicate = next(item for item in stored if item.id != original.id)
+    assert studio.profile.findData(original.id) >= 0 and studio.profile.findData(duplicate.id) >= 0
+
+    duplicate_row = next(row for row in range(profiles.table.rowCount()) if profiles.table.item(row, 0).data(256) == duplicate.id)
+    profiles.table.selectRow(duplicate_row); profiles.set_default()
+    assert studio.profile.currentData() == duplicate.id
+
+    profiles.confirm_delete = lambda: True
+    profiles.delete()
+    assert runtime.application.channel_profiles.get(duplicate.id) is None
+    assert runtime.application.channel_profiles.get(original.id) is not None
+    assert studio.profile.findData(duplicate.id) == -1 and studio.profile.findData(original.id) >= 0
+
+    def failed_delete(_profile_id):
+        raise RuntimeError("internal database detail")
+    original_row = next(row for row in range(profiles.table.rowCount()) if profiles.table.item(row, 0).data(256) == original.id)
+    profiles.table.selectRow(original_row); profiles.controller.delete = failed_delete; profiles.delete()
+    assert "internal" not in profiles.message.text().lower()
+    assert runtime.application.channel_profiles.get(original.id) is not None
+    window.close()

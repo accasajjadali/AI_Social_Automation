@@ -133,13 +133,23 @@ class MetadataStudioPage(QWidget):
         self.profile.clear()
         listed = tuple(self.profiles.list())
         default = self.profiles.get_default() if hasattr(self.profiles, "get_default") else None
+        self._has_profiles = bool(listed)
         for item in listed:
             label = f"{item.name}{' (Default)' if default and item.id == default.id else ''}"
             self.profile.addItem(label, item.id)
+        selected_current = False
         if current:
             index = self.profile.findData(current)
+            if index >= 0:
+                self.profile.setCurrentIndex(index)
+                selected_current = True
+        if not selected_current and default is not None:
+            index = self.profile.findData(default.id)
             if index >= 0: self.profile.setCurrentIndex(index)
-        if not listed: self.status.setText("No Channel Profiles are available. Create one before generating metadata.")
+        if not listed:
+            self.profile.setPlaceholderText("No Channel Profiles available")
+            self.status.setText("No Channel Profiles are available. Create one before generating metadata.")
+        self._set_busy(self._busy)
 
     def input_value(self) -> MetadataStudioInput:
         selected = tuple(item for item, enabled in self.output_enabled.items() if enabled.isChecked())
@@ -153,7 +163,8 @@ class MetadataStudioPage(QWidget):
 
     def _set_busy(self, value: bool) -> None:
         self._busy = value
-        self.generate_button.setEnabled(not value); self.regenerate_button.setEnabled(not value); self.cancel_button.setEnabled(value)
+        ready = getattr(self, "_has_profiles", False)
+        self.generate_button.setEnabled(not value and ready); self.regenerate_button.setEnabled(not value and ready); self.cancel_button.setEnabled(value)
 
     def generate(self) -> None:
         if self._busy: return

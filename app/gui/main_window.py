@@ -37,7 +37,7 @@ class MainWindow(QMainWindow):
         root = QWidget(); layout = QHBoxLayout(root); layout.setContentsMargins(0, 0, 0, 0)
         self.navigation = QListWidget(); self.navigation.addItems(_PAGES); self.navigation.setFixedWidth(210); self.pages = QStackedWidget()
         for name in _PAGES: self.pages.addWidget(self._page(name))
-        self.navigation.currentRowChanged.connect(self.pages.setCurrentIndex); self.navigation.setCurrentRow(0)
+        self.navigation.currentRowChanged.connect(self._select_page); self.navigation.setCurrentRow(0)
         layout.addWidget(self.navigation); layout.addWidget(self.pages, 1); self.setCentralWidget(root); self.setStatusBar(QStatusBar()); self.statusBar().showMessage("Ready")
 
     def _native_rename(self, current_name):
@@ -67,6 +67,15 @@ class MainWindow(QMainWindow):
 
     def _projects_changed(self):
         self.refresh_dashboard()
+
+    def _profiles_changed(self):
+        if hasattr(self, "metadata_studio_page"):
+            self.metadata_studio_page.refresh_profiles()
+
+    def _select_page(self, index):
+        self.pages.setCurrentIndex(index)
+        if 0 <= index < len(_PAGES) and _PAGES[index] == "AI Metadata Studio" and hasattr(self, "metadata_studio_page"):
+            self.metadata_studio_page.refresh_profiles()
 
     def refresh_dashboard(self):
         if hasattr(self, "dashboard_label"): self.dashboard_label.setText(self._dashboard_text())
@@ -114,7 +123,7 @@ class MainWindow(QMainWindow):
             self.ai_providers_page = AiProvidersPage(self.container.ai_providers)
             return self.ai_providers_page
         if name == "Channel Profiles" and self.container and self.container.channel_profiles:
-            self.channel_profiles_page = ChannelProfilesPage(ChannelProfilesController(self.container.channel_profiles))
+            self.channel_profiles_page = ChannelProfilesPage(ChannelProfilesController(self.container.channel_profiles), self._profiles_changed)
             return self.channel_profiles_page
         if name == "AI Metadata Studio" and self.container and self.container.metadata_generation and self.container.channel_profiles:
             self.metadata_studio_page = MetadataStudioPage(self.container.metadata_generation, self.container.channel_profiles)

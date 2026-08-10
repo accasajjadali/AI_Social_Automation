@@ -160,6 +160,7 @@ def build_desktop_runtime(
             dispatch_state=dispatch_state,
             pause_dispatch=pause_dispatch,
             ai_engine=ai_engine,
+            channel_profile_repository=channel_profile_repository,
             channel_profiles=channel_profiles,
             metadata_generation=metadata_generation,
         )

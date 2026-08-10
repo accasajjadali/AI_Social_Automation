@@ -55,6 +55,6 @@ def test_backup_rejects_unsafe_destination_and_removes_partial_artifacts(tmp_pat
 
 def test_migrations_are_idempotent_and_reject_future_schema(tmp_path):
     path=database(tmp_path); from sqlalchemy import create_engine,text
-    engine=create_engine(f"sqlite:///{path}"); assert apply_migrations(engine)==CURRENT_SCHEMA_VERSION==1 and apply_migrations(engine)==1
-    with engine.begin() as connection: connection.execute(text("INSERT INTO application_migrations(version,applied_at) VALUES (2,'now')"))
+    engine=create_engine(f"sqlite:///{path}"); assert apply_migrations(engine)==CURRENT_SCHEMA_VERSION and apply_migrations(engine)==CURRENT_SCHEMA_VERSION
+    with engine.begin() as connection: connection.execute(text("INSERT INTO application_migrations(version,applied_at) VALUES (:version,'now')"), {"version": CURRENT_SCHEMA_VERSION + 1})
     with pytest.raises(MigrationError,match="newer"): apply_migrations(engine)

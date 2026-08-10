@@ -19,8 +19,11 @@ from app.gui.account_connections import AccountConnectionsPage
 from app.gui.publishing_schedule import PublishingSchedulePage
 from app.gui.operations import OperationsPage
 from app.gui.ai_providers import AiProvidersPage
+from app.gui.channel_profiles import ChannelProfilesPage
+from app.application.channel_profiles_controller import ChannelProfilesController
+from app.gui.metadata_studio import MetadataStudioPage
 
-_PAGES = ("Dashboard", "Media Library", "Projects", "Editor", "Accounts", "AI Providers", "Publishing Queue", "Schedules", "Operations", "Export Queue", "Settings")
+_PAGES = ("Dashboard", "Media Library", "Projects", "Editor", "Accounts", "AI Providers", "Channel Profiles", "AI Metadata Studio", "Publishing Queue", "Schedules", "Operations", "Export Queue", "Settings")
 
 
 class MainWindow(QMainWindow):
@@ -110,6 +113,12 @@ class MainWindow(QMainWindow):
         if name == "AI Providers" and self.container and self.container.ai_providers:
             self.ai_providers_page = AiProvidersPage(self.container.ai_providers)
             return self.ai_providers_page
+        if name == "Channel Profiles" and self.container and self.container.channel_profiles:
+            self.channel_profiles_page = ChannelProfilesPage(ChannelProfilesController(self.container.channel_profiles))
+            return self.channel_profiles_page
+        if name == "AI Metadata Studio" and self.container and self.container.metadata_generation and self.container.channel_profiles:
+            self.metadata_studio_page = MetadataStudioPage(self.container.metadata_generation, self.container.channel_profiles)
+            return self.metadata_studio_page
         if name == "Publishing Queue" and self.container and self.container.publishing:
             self.publishing_page = PublishingQueuePage(self.container.publishing)
             return self.publishing_page

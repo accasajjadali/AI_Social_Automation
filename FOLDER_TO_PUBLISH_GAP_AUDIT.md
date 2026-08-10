@@ -197,6 +197,10 @@ offline-safe defaults. No task may make remote dispatch default-on.
 
 **Type:** Coding. **Depends on:** current media/workspace persistence.
 
+**Status:** Complete on `product/folder-to-publish`; focused routing and affected
+persistence regression coverage passed (29 tests), compilation passed, and
+`git diff --check` passed. FP-02A is now the earliest incomplete coding task.
+
 - Add additive migrations and typed domain records for a folder source, source
   file fingerprint, source-folder/account mapping, mapping-specific processing
   state, automation run, derived output, and safe audit references.

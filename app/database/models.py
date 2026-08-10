@@ -133,6 +133,87 @@ class ChannelProfileRecord(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
 
+class FolderSourceRecord(Base):
+    """A workspace-local source folder; it contains no discovered media bytes."""
+
+    __tablename__ = "folder_sources"
+    __table_args__ = (UniqueConstraint("workspace_id", "canonical_path", name="uq_folder_source_workspace_path"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(36), ForeignKey("workspaces.id"), index=True)
+    canonical_path: Mapped[str] = mapped_column(Text)
+    label: Mapped[str] = mapped_column(String(255))
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class FolderAccountMappingRecord(Base):
+    """Explicit secret-free routing between one folder and one stable account identity."""
+
+    __tablename__ = "folder_account_mappings"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "source_folder_id", "account_id", name="uq_folder_account_mapping"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(36), ForeignKey("workspaces.id"), index=True)
+    source_folder_id: Mapped[str] = mapped_column(String(36), ForeignKey("folder_sources.id"), index=True)
+    account_id: Mapped[str] = mapped_column(String(36), ForeignKey("social_accounts.id"), index=True)
+    platform: Mapped[str] = mapped_column(String(32), index=True)
+    destination_identity: Mapped[str] = mapped_column(String(255), index=True)
+    channel_profile_id: Mapped[str | None] = mapped_column(String(128), ForeignKey("channel_profiles.id"), nullable=True, index=True)
+    configuration_json: Mapped[str] = mapped_column(Text, default="{}")
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class FolderSourceFileRecord(Base):
+    """One discovered source fingerprint in exactly one routing mapping."""
+
+    __tablename__ = "folder_source_files"
+    __table_args__ = (UniqueConstraint("mapping_id", "source_fingerprint", name="uq_folder_mapping_fingerprint"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(36), ForeignKey("workspaces.id"), index=True)
+    mapping_id: Mapped[str] = mapped_column(String(36), ForeignKey("folder_account_mappings.id"), index=True)
+    source_fingerprint: Mapped[str] = mapped_column(String(128), index=True)
+    source_path: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(String(16), default="discovered", index=True)
+    remote_post_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    safe_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class FolderAutomationRunRecord(Base):
+    """Recoverable local automation run, scoped to a single mapping."""
+
+    __tablename__ = "folder_automation_runs"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(36), ForeignKey("workspaces.id"), index=True)
+    mapping_id: Mapped[str] = mapped_column(String(36), ForeignKey("folder_account_mappings.id"), index=True)
+    state: Mapped[str] = mapped_column(String(16), default="created", index=True)
+    safe_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
+class FolderDerivedOutputRecord(Base):
+    """A non-secret derived-output lineage record; rendering is implemented later."""
+
+    __tablename__ = "folder_derived_outputs"
+    __table_args__ = (UniqueConstraint("mapping_id", "source_file_id", "output_hash", name="uq_folder_output_identity"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(36), ForeignKey("workspaces.id"), index=True)
+    mapping_id: Mapped[str] = mapped_column(String(36), ForeignKey("folder_account_mappings.id"), index=True)
+    source_file_id: Mapped[str] = mapped_column(String(36), ForeignKey("folder_source_files.id"), index=True)
+    output_path: Mapped[str] = mapped_column(Text)
+    output_hash: Mapped[str] = mapped_column(String(128), index=True)
+    state: Mapped[str] = mapped_column(String(16), default="planned", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
+
 class Project(Base):
     __tablename__ = "projects"
     __table_args__ = (UniqueConstraint("workspace_id", "slug", name="uq_workspace_project_slug"),)

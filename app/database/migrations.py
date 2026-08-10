@@ -1,7 +1,7 @@
 """Forward-only additive migration ledger for local schema checkpoints."""
 from __future__ import annotations
 from sqlalchemy import text
-CURRENT_SCHEMA_VERSION=2
+CURRENT_SCHEMA_VERSION=3
 class MigrationError(ValueError): pass
 def apply_migrations(engine):
     with engine.begin() as connection:
@@ -24,5 +24,75 @@ def apply_migrations(engine):
                 connection.execute(text("CREATE INDEX IF NOT EXISTS ix_channel_profiles_workspace_id ON channel_profiles (workspace_id)"))
                 connection.execute(text("CREATE INDEX IF NOT EXISTS ix_channel_profiles_platform ON channel_profiles (platform)"))
                 connection.execute(text("CREATE INDEX IF NOT EXISTS ix_channel_profiles_is_default ON channel_profiles (is_default)"))
+            if item == 3:
+                connection.execute(text("""CREATE TABLE IF NOT EXISTS folder_sources (
+                    id VARCHAR(36) PRIMARY KEY NOT NULL,
+                    workspace_id VARCHAR(36) NOT NULL REFERENCES workspaces(id),
+                    canonical_path TEXT NOT NULL,
+                    label VARCHAR(255) NOT NULL,
+                    is_active BOOLEAN NOT NULL DEFAULT 1,
+                    created_at DATETIME NOT NULL,
+                    updated_at DATETIME NOT NULL,
+                    CONSTRAINT uq_folder_source_workspace_path UNIQUE (workspace_id, canonical_path)
+                )"""))
+                connection.execute(text("""CREATE TABLE IF NOT EXISTS folder_account_mappings (
+                    id VARCHAR(36) PRIMARY KEY NOT NULL,
+                    workspace_id VARCHAR(36) NOT NULL REFERENCES workspaces(id),
+                    source_folder_id VARCHAR(36) NOT NULL REFERENCES folder_sources(id),
+                    account_id VARCHAR(36) NOT NULL REFERENCES social_accounts(id),
+                    platform VARCHAR(32) NOT NULL,
+                    destination_identity VARCHAR(255) NOT NULL,
+                    channel_profile_id VARCHAR(128) REFERENCES channel_profiles(id),
+                    configuration_json TEXT NOT NULL DEFAULT '{}',
+                    enabled BOOLEAN NOT NULL DEFAULT 1,
+                    retired_at DATETIME,
+                    created_at DATETIME NOT NULL,
+                    updated_at DATETIME NOT NULL,
+                    CONSTRAINT uq_folder_account_mapping UNIQUE (workspace_id, source_folder_id, account_id)
+                )"""))
+                connection.execute(text("""CREATE TABLE IF NOT EXISTS folder_source_files (
+                    id VARCHAR(36) PRIMARY KEY NOT NULL,
+                    workspace_id VARCHAR(36) NOT NULL REFERENCES workspaces(id),
+                    mapping_id VARCHAR(36) NOT NULL REFERENCES folder_account_mappings(id),
+                    source_fingerprint VARCHAR(128) NOT NULL,
+                    source_path TEXT NOT NULL,
+                    state VARCHAR(16) NOT NULL DEFAULT 'discovered',
+                    remote_post_id VARCHAR(128),
+                    safe_error_code VARCHAR(64),
+                    created_at DATETIME NOT NULL,
+                    updated_at DATETIME NOT NULL,
+                    CONSTRAINT uq_folder_mapping_fingerprint UNIQUE (mapping_id, source_fingerprint)
+                )"""))
+                connection.execute(text("""CREATE TABLE IF NOT EXISTS folder_automation_runs (
+                    id VARCHAR(36) PRIMARY KEY NOT NULL,
+                    workspace_id VARCHAR(36) NOT NULL REFERENCES workspaces(id),
+                    mapping_id VARCHAR(36) NOT NULL REFERENCES folder_account_mappings(id),
+                    state VARCHAR(16) NOT NULL DEFAULT 'created',
+                    safe_error_code VARCHAR(64),
+                    created_at DATETIME NOT NULL,
+                    updated_at DATETIME NOT NULL
+                )"""))
+                connection.execute(text("""CREATE TABLE IF NOT EXISTS folder_derived_outputs (
+                    id VARCHAR(36) PRIMARY KEY NOT NULL,
+                    workspace_id VARCHAR(36) NOT NULL REFERENCES workspaces(id),
+                    mapping_id VARCHAR(36) NOT NULL REFERENCES folder_account_mappings(id),
+                    source_file_id VARCHAR(36) NOT NULL REFERENCES folder_source_files(id),
+                    output_path TEXT NOT NULL,
+                    output_hash VARCHAR(128) NOT NULL,
+                    state VARCHAR(16) NOT NULL DEFAULT 'planned',
+                    created_at DATETIME NOT NULL,
+                    updated_at DATETIME NOT NULL,
+                    CONSTRAINT uq_folder_output_identity UNIQUE (mapping_id, source_file_id, output_hash)
+                )"""))
+                for index, table, column in (
+                    ("ix_folder_sources_workspace_id", "folder_sources", "workspace_id"),
+                    ("ix_folder_account_mappings_workspace_id", "folder_account_mappings", "workspace_id"),
+                    ("ix_folder_account_mappings_source_folder_id", "folder_account_mappings", "source_folder_id"),
+                    ("ix_folder_account_mappings_account_id", "folder_account_mappings", "account_id"),
+                    ("ix_folder_source_files_mapping_id", "folder_source_files", "mapping_id"),
+                    ("ix_folder_automation_runs_mapping_id", "folder_automation_runs", "mapping_id"),
+                    ("ix_folder_derived_outputs_mapping_id", "folder_derived_outputs", "mapping_id"),
+                ):
+                    connection.execute(text(f"CREATE INDEX IF NOT EXISTS {index} ON {table} ({column})"))
             connection.execute(text("INSERT INTO application_migrations(version,applied_at) VALUES (:version,CURRENT_TIMESTAMP)"),{"version":item})
         return CURRENT_SCHEMA_VERSION

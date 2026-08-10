@@ -225,6 +225,10 @@ migration, routing-identity, and domain tests.
 
 **Type:** Coding. **Depends on:** FP-01 and existing account/profile services.
 
+**Status:** Complete on `product/folder-to-publish`; focused routing/service and
+headless GUI coverage passed (8 tests), compilation passed, and `git diff --check`
+passed. FP-02 is now the earliest incomplete coding task.
+
 - Create one injected application service and PySide6 workflow for listing exact
   platform identities and creating/editing/enabling/pausing/retiring mappings.
 - Prevent duplicate active mappings for the same folder/account/destination;

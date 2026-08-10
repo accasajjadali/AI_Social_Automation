@@ -34,6 +34,8 @@ from app.application.ai_engine import AiEngine
 from app.application.services import ChannelProfileService
 from app.application.metadata_service import MetadataGenerationService
 from app.repositories.channel_profiles import ChannelProfileRepository
+from app.repositories.folder_routing import FolderRoutingRepository
+from app.application.folder_mappings import FolderMappingsService
 from app.domain.publishing import PublishingAccountReference, PublishingPlatform
 
 
@@ -139,6 +141,7 @@ def build_desktop_runtime(
         channel_profile_repository = ChannelProfileRepository(sessions)
         channel_profiles = ChannelProfileService(channel_profile_repository, workspace.id)
         metadata_generation = MetadataGenerationService(channel_profile_repository, ai_engine, workspace.id)
+        folder_mappings = FolderMappingsService(FolderRoutingRepository(sessions), services.accounts, channel_profiles, workspace.id)
         database_path = Path(settings.database_url.removeprefix("sqlite:///"))
         operations = OperationsController(
             diagnostics=DiagnosticsService(sessions=sessions, workspace_id=workspace.id, secret_store=None, adapter_states=("all adapters unavailable",)),
@@ -163,6 +166,7 @@ def build_desktop_runtime(
             channel_profile_repository=channel_profile_repository,
             channel_profiles=channel_profiles,
             metadata_generation=metadata_generation,
+            folder_mappings=folder_mappings,
         )
         return DesktopRuntime(services, application, workspace.id)
     except DesktopStartupError:

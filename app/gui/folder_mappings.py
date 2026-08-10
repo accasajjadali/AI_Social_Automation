@@ -1,8 +1,16 @@
 """Accounts & Folder Mappings page; all IDs remain in item data, never labels."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, Qt, Signal
 from PySide6.QtWidgets import QComboBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
+
+class _ScanSignals(QObject):
+    completed = Signal(object)
+class _ScanWorker(QRunnable):
+    def __init__(self, service, mapping_id): super().__init__(); self.service=service; self.mapping_id=mapping_id; self.signals=_ScanSignals()
+    def run(self):
+        try: self.signals.completed.emit(self.service.scan(self.mapping_id))
+        except Exception: self.signals.completed.emit(None)
 
 
 class FolderMappingsPage(QWidget):
@@ -18,10 +26,10 @@ class FolderMappingsPage(QWidget):
         self.configuration = QLineEdit(); self.configuration.setPlaceholderText('Optional extra settings JSON')
         for label, widget in (("Source folder", self.folders), ("Destination account", self.accounts), ("Channel Profile", self.profiles), ("Schedule", self.schedule), ("Editing preset", self.editing_preset), ("Additional mapping settings", self.configuration)):
             layout.addWidget(QLabel(label)); layout.addWidget(widget)
-        buttons = QHBoxLayout(); self.create = QPushButton("Create Mapping"); self.pause_button = QPushButton("Pause"); self.enable_button = QPushButton("Enable"); self.retire_button = QPushButton("Retire"); self.refresh_button = QPushButton("Refresh")
-        for button in (self.create, self.pause_button, self.enable_button, self.retire_button, self.refresh_button): buttons.addWidget(button)
+        buttons = QHBoxLayout(); self.create = QPushButton("Create Mapping"); self.scan_button = QPushButton("Scan Selected Mapping"); self.pause_button = QPushButton("Pause"); self.enable_button = QPushButton("Enable"); self.retire_button = QPushButton("Retire"); self.refresh_button = QPushButton("Refresh")
+        for button in (self.create, self.scan_button, self.pause_button, self.enable_button, self.retire_button, self.refresh_button): buttons.addWidget(button)
         layout.addLayout(buttons); self.table = QTableWidget(0, 6); self.table.setHorizontalHeaderLabels(("Folder", "Account", "Destination ID", "Profile", "Status", "Next scheduled video")); layout.addWidget(self.table)
-        self.pick_folder.clicked.connect(self.choose_folder); self.add_folder.clicked.connect(self.add_source_folder); self.create.clicked.connect(self.create_mapping); self.pause_button.clicked.connect(lambda: self._set_enabled(False)); self.enable_button.clicked.connect(lambda: self._set_enabled(True)); self.retire_button.clicked.connect(self.retire); self.refresh_button.clicked.connect(self.refresh); self.refresh()
+        self.pick_folder.clicked.connect(self.choose_folder); self.add_folder.clicked.connect(self.add_source_folder); self.create.clicked.connect(self.create_mapping); self.scan_button.clicked.connect(self.scan); self.pause_button.clicked.connect(lambda: self._set_enabled(False)); self.enable_button.clicked.connect(lambda: self._set_enabled(True)); self.retire_button.clicked.connect(self.retire); self.refresh_button.clicked.connect(self.refresh); self.refresh()
 
     def _confirm_retire(self): return QMessageBox.question(self, "Retire Mapping", "Stop new work for this mapping? Historical records remain.", QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
     def choose_folder(self):
@@ -59,6 +67,14 @@ class FolderMappingsPage(QWidget):
         try: self.service.retire(mapping_id)
         except Exception: self._error("Mapping could not be retired."); return
         self.message.setText("Mapping retired. Historical records were retained."); self.refresh()
+    def scan(self):
+        mapping_id=self._selected_mapping_id()
+        if not mapping_id or not self.scan_button.isEnabled(): self._error("Select a mapping first."); return
+        self.scan_button.setEnabled(False); self.message.setText("Scanning selected mapping…")
+        worker=_ScanWorker(self.service, mapping_id); worker.signals.completed.connect(self._scan_finished); self._scan_worker=worker; QThreadPool.globalInstance().start(worker)
+    def _scan_finished(self, result):
+        self.message.setText(f"Scan completed: {result.discovered} new, {result.existing} known, {len(result.skipped)} skipped." if result and not result.error else "Scan could not be completed.")
+        self.scan_button.setEnabled(True); self.refresh()
     def refresh(self):
         selected=self._selected_mapping_id(); self.folders.clear(); self.accounts.clear(); self.profiles.clear()
         for folder in self.service.folders(): self.folders.addItem(f"{folder.label} — {folder.canonical_path}", folder.id)

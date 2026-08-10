@@ -248,6 +248,10 @@ tests, including stable-ID rather than display-name matching.
 
 **Type:** Coding. **Depends on:** FP-01 and FP-02A.
 
+**Status:** Complete on `product/folder-to-publish`; focused scanner and
+Accounts & Folder Mappings GUI coverage passed (4 tests), compilation passed,
+and `git diff --check` passed. FP-03 is now the earliest incomplete coding task.
+
 - Add a folder selection page/control and explicitly scoped scan action; do not
   silently watch folders at startup.
 - Discover supported regular files deterministically, excluding managed output

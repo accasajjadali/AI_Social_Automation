@@ -9,10 +9,10 @@ from app.domain.publishing import PublishingPlatform
 
 
 class FolderMappingsService:
-    def __init__(self, repository, accounts, profiles, workspace_id: str):
+    def __init__(self, repository, accounts, profiles, workspace_id: str, scanner=None):
         if not isinstance(workspace_id, str) or not workspace_id.strip():
             raise ValueError("workspace_id is required")
-        self.repository, self.accounts, self.profiles, self.workspace_id = repository, accounts, profiles, workspace_id
+        self.repository, self.accounts, self.profiles, self.workspace_id, self.scanner = repository, accounts, profiles, workspace_id, scanner
 
     def folders(self): return self.repository.list_folders(self.workspace_id)
     def mappings(self, include_retired=False): return self.repository.list_mappings(self.workspace_id, include_retired=include_retired)
@@ -37,3 +37,6 @@ class FolderMappingsService:
     def pause(self, mapping_id: str): return self.repository.set_mapping_enabled(self.workspace_id, mapping_id, False)
     def enable(self, mapping_id: str): return self.repository.set_mapping_enabled(self.workspace_id, mapping_id, True)
     def retire(self, mapping_id: str): return self.repository.retire_mapping(self.workspace_id, mapping_id)
+    def scan(self, mapping_id: str):
+        if self.scanner is None: raise FolderRoutingError("Folder scanning is unavailable.")
+        return self.scanner.scan_mapping(self.workspace_id, mapping_id)

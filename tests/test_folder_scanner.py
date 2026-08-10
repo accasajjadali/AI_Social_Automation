@@ -1,0 +1,40 @@
+from pathlib import Path
+
+from app.application.folder_routing import FolderAccountMapping, SourceFolder
+from app.application.folder_scanner import FolderScanService
+from app.domain.publishing import PublishingPlatform
+from tests.test_folder_to_publish_persistence import _repository
+
+
+def _scanner(tmp_path):
+    repo, _sessions, _db = _repository(tmp_path)
+    source = tmp_path / "source"; source.mkdir()
+    repo.create_folder(SourceFolder("folder", "workspace-a", str(source), "Source"))
+    repo.create_mapping(FolderAccountMapping("map-a", "workspace-a", "folder", "account-a", PublishingPlatform.YOUTUBE, "channel-a", "profile-a"))
+    repo.create_mapping(FolderAccountMapping("map-b", "workspace-a", "folder", "account-b", PublishingPlatform.YOUTUBE, "channel-b", "profile-a"))
+    return repo, source, FolderScanService(repo, (".mp4", ".mov"))
+
+
+def test_scan_is_deterministic_idempotent_and_mapping_scoped(tmp_path):
+    repo, source, scanner = _scanner(tmp_path)
+    (source / "b.mp4").write_bytes(b"video-b"); (source / "a.mp4").write_bytes(b"video-a")
+    (source / "note.txt").write_text("ignored"); (source / "partial.mp4.part").write_bytes(b"ignored"); (source / ".hidden.mp4").write_bytes(b"ignored")
+    first = scanner.scan_mapping("workspace-a", "map-a")
+    assert first.discovered == 2 and first.existing == 0
+    assert {Path(item.source_path).name for item in repo.list_source_files("workspace-a", "map-a")} == {"a.mp4", "b.mp4"}
+    assert scanner.scan_mapping("workspace-a", "map-a").existing == 2
+    assert scanner.scan_mapping("workspace-a", "map-b").discovered == 2
+    assert {item.mapping_id for item in repo.list_source_files("workspace-a", "map-a")} == {"map-a"}
+    assert any("unsupported" in value for value in first.skipped)
+    assert any("hidden" in value for value in first.skipped)
+
+
+def test_scan_respects_pause_and_preserves_sources(tmp_path):
+    repo, source, scanner = _scanner(tmp_path)
+    original = b"original"; path = source / "one.mp4"; path.write_bytes(original)
+    repo.set_mapping_enabled("workspace-a", "map-a", False)
+    result = scanner.scan_mapping("workspace-a", "map-a")
+    assert result.error == "Mapping is paused or unavailable."
+    assert path.read_bytes() == original
+    repo.retire_mapping("workspace-a", "map-b")
+    assert scanner.scan_enabled("workspace-a") == ()

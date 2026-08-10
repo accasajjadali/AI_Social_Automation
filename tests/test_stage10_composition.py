@@ -6,6 +6,7 @@ from pathlib import Path
 from PySide6.QtWidgets import QApplication
 
 from app.application.channel_profiles import ChannelProfile
+from app.application.metadata_models import MetadataOutputType, MetadataRequest
 from app.application.desktop_bootstrap import build_desktop_runtime
 from app.config import load_settings
 from app.gui.main_window import MainWindow
@@ -124,3 +125,27 @@ def test_default_change_notifies_studio_by_profile_id_without_overriding_ordinar
     assert "unsafe" not in profiles.message.text().lower()
     profiles.controller.set_default = original_set_default
     window.close()
+
+
+def test_desktop_bootstrap_uses_offline_mock_for_metadata_without_credentials(tmp_path):
+    settings = settings_for(tmp_path); workspace = workspace_for(settings)
+    settings.ai.default_provider = None
+    first = build_desktop_runtime(settings_loader=lambda *_: settings, workspace_id=workspace.id)
+    profile = first.application.channel_profiles.create(ChannelProfile(name="Offline profile"))
+    QApplication.instance() or QApplication([])
+    window = MainWindow(container=first.application, rename_provider=lambda _: None, confirm_delete=lambda: True)
+    studio = window.metadata_studio_page
+    studio.topic.setText("Offline topic")
+    assert first.application.ai_engine.provider_for("metadata").provider_id == "mock"
+    assert studio.provider_state.text() == "Provider: Mock — Available (Offline)"
+    assert studio.generate_button.isEnabled()
+    request = MetadataRequest(
+        channel_profile_id=profile.id, topic="Offline topic", content_type="video",
+        platforms=("youtube",), outputs=(MetadataOutputType.TITLE,),
+    )
+    result = first.application.metadata_generation.generate(request)
+    assert result.provider_id == "mock" and result.values[MetadataOutputType.TITLE]
+    window.close()
+    restarted = build_desktop_runtime(settings_loader=lambda *_: settings, workspace_id=workspace.id)
+    assert restarted.application.ai_engine.provider_for("metadata").provider_id == "mock"
+    restarted.application.shutdown.shutdown()

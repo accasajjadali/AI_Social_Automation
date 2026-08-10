@@ -3,6 +3,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from app.application.channel_profiles import ChannelPlatform, ChannelProfile, ContentType
 from app.application.metadata_models import MetadataOutputType, MetadataResult
+from app.application.ai_engine import AiEngine
 from app.gui.metadata_studio import MetadataStudioPage
 from PySide6.QtWidgets import QApplication
 
@@ -32,7 +33,7 @@ class Profiles:
 
 
 class Service:
-    def __init__(self, result=None, failure=False): self.result, self.failure, self.requests = result, failure, []
+    def __init__(self, result=None, failure=False): self.result, self.failure, self.requests, self.engine = result, failure, [], AiEngine.offline_default()
     def generate(self, request):
         self.requests.append(request)
         if self.failure: raise RuntimeError("unsafe provider detail")

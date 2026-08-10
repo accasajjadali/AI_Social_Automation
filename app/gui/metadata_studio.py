@@ -72,7 +72,7 @@ class MetadataStudioPage(QWidget):
         title = QLabel("AI Metadata Studio")
         title.setStyleSheet("font-size: 24px; font-weight: 600;")
         root.addWidget(title)
-        self.provider_state = QLabel(self._provider_state())
+        self.provider_state = QLabel()
         self.status = QLabel("Ready")
         self.status.setWordWrap(True)
         root.addWidget(self.provider_state)
@@ -112,16 +112,27 @@ class MetadataStudioPage(QWidget):
         root.addLayout(controls)
         self.generate_button.clicked.connect(self.generate); self.regenerate_button.clicked.connect(self.generate)
         self.cancel_button.clicked.connect(self.cancel); self.clear_button.clicked.connect(self.clear); self.copy_all_button.clicked.connect(self.copy_all)
+        self.topic.textChanged.connect(lambda _value: self._set_busy(self._busy))
+        self.source.textChanged.connect(lambda: self._set_busy(self._busy))
+        for enabled in self.output_enabled.values():
+            enabled.toggled.connect(lambda _checked: self._set_busy(self._busy))
+        self.refresh_provider_state()
         self.refresh_profiles()
         self._set_busy(False)
 
-    def _provider_state(self) -> str:
+    def refresh_provider_state(self) -> None:
         engine = getattr(self.service, "engine", None)
         try:
             provider = engine.provider_for("metadata") if engine is not None else None
-            return f"Provider: {provider.status.display_name if provider else 'Unavailable'}"
+            self._provider_available = bool(provider and provider.configured and provider.enabled)
+            if self._provider_available:
+                state = "Available (Offline)" if provider.provider_id == "mock" else "Available"
+                self.provider_state.setText(f"Provider: {provider.display_name} — {state}")
+            else:
+                self.provider_state.setText(f"Provider: {provider.display_name if provider else 'Unavailable'} — Unavailable")
         except Exception:
-            return "Provider: Unavailable"
+            self._provider_available = False
+            self.provider_state.setText("Provider: Unavailable")
 
     def _system_clipboard(self, value: str) -> None:
         from PySide6.QtWidgets import QApplication
@@ -129,6 +140,7 @@ class MetadataStudioPage(QWidget):
             QApplication.clipboard().setText(value)
 
     def refresh_profiles(self, preferred_profile_id: str | None = None) -> None:
+        self.refresh_provider_state()
         current = self.profile.currentData()
         self.profile.clear()
         listed = tuple(self.profiles.list())
@@ -172,11 +184,19 @@ class MetadataStudioPage(QWidget):
 
     def _set_busy(self, value: bool) -> None:
         self._busy = value
-        ready = getattr(self, "_has_profiles", False)
+        has_request = bool(self.topic.text().strip() or self.source.toPlainText().strip()) and any(
+            enabled.isChecked() for enabled in self.output_enabled.values()
+        )
+        ready = getattr(self, "_has_profiles", False) and getattr(self, "_provider_available", False) and has_request
         self.generate_button.setEnabled(not value and ready); self.regenerate_button.setEnabled(not value and ready); self.cancel_button.setEnabled(value)
 
     def generate(self) -> None:
         if self._busy: return
+        self.refresh_provider_state()
+        if not self._provider_available:
+            self.status.setText("Metadata provider is unavailable. Select an available provider and try again.")
+            self._set_busy(False)
+            return
         try:
             request = self.input_value().request()
         except Exception:

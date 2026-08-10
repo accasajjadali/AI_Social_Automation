@@ -19,8 +19,11 @@ from app.gui.account_connections import AccountConnectionsPage
 from app.gui.publishing_schedule import PublishingSchedulePage
 from app.gui.operations import OperationsPage
 from app.gui.ai_providers import AiProvidersPage
+from app.gui.channel_profiles import ChannelProfileChange, ChannelProfilesPage
+from app.application.channel_profiles_controller import ChannelProfilesController
+from app.gui.metadata_studio import MetadataStudioPage
 
-_PAGES = ("Dashboard", "Media Library", "Projects", "Editor", "Accounts", "AI Providers", "Publishing Queue", "Schedules", "Operations", "Export Queue", "Settings")
+_PAGES = ("Dashboard", "Media Library", "Projects", "Editor", "Accounts", "AI Providers", "Channel Profiles", "AI Metadata Studio", "Publishing Queue", "Schedules", "Operations", "Export Queue", "Settings")
 
 
 class MainWindow(QMainWindow):
@@ -34,7 +37,7 @@ class MainWindow(QMainWindow):
         root = QWidget(); layout = QHBoxLayout(root); layout.setContentsMargins(0, 0, 0, 0)
         self.navigation = QListWidget(); self.navigation.addItems(_PAGES); self.navigation.setFixedWidth(210); self.pages = QStackedWidget()
         for name in _PAGES: self.pages.addWidget(self._page(name))
-        self.navigation.currentRowChanged.connect(self.pages.setCurrentIndex); self.navigation.setCurrentRow(0)
+        self.navigation.currentRowChanged.connect(self._select_page); self.navigation.setCurrentRow(0)
         layout.addWidget(self.navigation); layout.addWidget(self.pages, 1); self.setCentralWidget(root); self.setStatusBar(QStatusBar()); self.statusBar().showMessage("Ready")
 
     def _native_rename(self, current_name):
@@ -64,6 +67,16 @@ class MainWindow(QMainWindow):
 
     def _projects_changed(self):
         self.refresh_dashboard()
+
+    def _profiles_changed(self, change: ChannelProfileChange):
+        if hasattr(self, "metadata_studio_page"):
+            preferred = change.profile_id if change.action == "default_changed" else None
+            self.metadata_studio_page.refresh_profiles(preferred)
+
+    def _select_page(self, index):
+        self.pages.setCurrentIndex(index)
+        if 0 <= index < len(_PAGES) and _PAGES[index] == "AI Metadata Studio" and hasattr(self, "metadata_studio_page"):
+            self.metadata_studio_page.refresh_profiles()
 
     def refresh_dashboard(self):
         if hasattr(self, "dashboard_label"): self.dashboard_label.setText(self._dashboard_text())
@@ -110,6 +123,12 @@ class MainWindow(QMainWindow):
         if name == "AI Providers" and self.container and self.container.ai_providers:
             self.ai_providers_page = AiProvidersPage(self.container.ai_providers)
             return self.ai_providers_page
+        if name == "Channel Profiles" and self.container and self.container.channel_profiles:
+            self.channel_profiles_page = ChannelProfilesPage(ChannelProfilesController(self.container.channel_profiles), self._profiles_changed)
+            return self.channel_profiles_page
+        if name == "AI Metadata Studio" and self.container and self.container.metadata_generation and self.container.channel_profiles:
+            self.metadata_studio_page = MetadataStudioPage(self.container.metadata_generation, self.container.channel_profiles)
+            return self.metadata_studio_page
         if name == "Publishing Queue" and self.container and self.container.publishing:
             self.publishing_page = PublishingQueuePage(self.container.publishing)
             return self.publishing_page

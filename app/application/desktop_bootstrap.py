@@ -31,6 +31,9 @@ from app.storage.backup import LocalBackupService
 from app.storage.diagnostics import DiagnosticsService
 from app.application.operations import OperationsController
 from app.application.ai_engine import AiEngine
+from app.application.services import ChannelProfileService
+from app.application.metadata_service import MetadataGenerationService
+from app.repositories.channel_profiles import ChannelProfileRepository
 from app.domain.publishing import PublishingAccountReference, PublishingPlatform
 
 
@@ -133,6 +136,9 @@ def build_desktop_runtime(
             default_temperature=settings.ai.temperature,
             default_max_tokens=settings.ai.max_tokens,
         )
+        channel_profile_repository = ChannelProfileRepository(sessions)
+        channel_profiles = ChannelProfileService(channel_profile_repository, workspace.id)
+        metadata_generation = MetadataGenerationService(channel_profile_repository, ai_engine, workspace.id)
         database_path = Path(settings.database_url.removeprefix("sqlite:///"))
         operations = OperationsController(
             diagnostics=DiagnosticsService(sessions=sessions, workspace_id=workspace.id, secret_store=None, adapter_states=("all adapters unavailable",)),
@@ -154,6 +160,9 @@ def build_desktop_runtime(
             dispatch_state=dispatch_state,
             pause_dispatch=pause_dispatch,
             ai_engine=ai_engine,
+            channel_profile_repository=channel_profile_repository,
+            channel_profiles=channel_profiles,
+            metadata_generation=metadata_generation,
         )
         return DesktopRuntime(services, application, workspace.id)
     except DesktopStartupError:

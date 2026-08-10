@@ -54,11 +54,23 @@ signing artifact exists. See
 | TikTok publishing | Local records/worker boundary exist; the transport is intentionally unconfigured. |
 | Controlled YouTube private pilot | One manually authorized private pilot completed with safe local evidence. General desktop publishing remains disabled. |
 | OAuth onboarding from the desktop | Explicit YouTube reconnect/onboarding stores credentials only in Windows Credential Manager; it does not enable publishing. |
-| Installer, automatic updates, cloud sync, analytics, AI generation | Not supported. |
+| AI Metadata Studio | Offline deterministic Mock generation, Channel Profiles, platform guidance, and editable local results. Hosted AI providers remain disabled placeholders. |
+| Installer, automatic updates, cloud sync, analytics, hosted AI generation | Not supported. |
 
 No command, test, or normal desktop startup should make a network request,
 launch a browser, upload media, or publish to an account without future,
 explicitly approved production integration work.
+
+## AI Metadata Studio
+
+Stage 10 adds Channel Profiles and AI Metadata Studio to the desktop navigation.
+Profiles are workspace-local validated writing preferences; they never contain
+API keys, tokens, credentials, or remote account data. The Studio uses the
+existing injected `AiEngine` and deterministic offline Mock provider to create
+editable titles, descriptions, captions, hashtags, keywords, search tags,
+calls to action, thumbnail text, and pinned comments. It neither enables a
+hosted provider nor changes publishing policy. See
+[Stage 10 implementation](STAGE10_IMPLEMENTATION.md).
 
 ## Configuration and local data
 

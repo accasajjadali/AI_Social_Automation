@@ -16,3 +16,13 @@ responses, and raw exceptions are not persisted, logged, included in
 diagnostics, backups, queue payloads, or status pages. Any future hosted
 provider integration must use an opaque Windows Credential Manager reference,
 explicit user action, bounded request policy, and sanitized audit status.
+
+## Metadata assistance
+
+Stage 10 uses this same engine for one `metadata` feature. Channel Profiles and
+metadata results are local writing data, not credential stores. The Metadata
+Studio sends a typed request to the provider-neutral application service; that
+service is injected with the configured engine and cannot instantiate a vendor
+provider. The deterministic Mock provider supports all Stage 10 output types
+offline. No prompt, history, raw response, secret, or provider transport is
+persisted by the metadata workflow.

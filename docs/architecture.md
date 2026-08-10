@@ -49,6 +49,22 @@ DeepSeek, and Ollama are registered status-only placeholders with no client,
 SDK, credential lookup, or network behavior. The AI Providers page is
 read-only and exposes safe provider state, never keys or prompt history.
 
+## Stage 10 metadata assistance
+
+Stage 10 composes a workspace-bound `ChannelProfileRepository` and
+`ChannelProfileService` through the existing desktop bootstrap. The same
+repository is injected into `MetadataGenerationService` with the already
+composed `AiEngine`; GUI pages receive those abstractions and never create
+sessions, providers, engines, or credentials. Schema-v2 is additive and
+creates a secret-free `channel_profiles` table with a migration-ledger entry.
+
+`MetadataRequest` and `MetadataResult` are typed contracts. Platform rules and
+prompt construction are deterministic and local. The service is the only
+Stage 10 generation caller and uses `AiEngine`, whose offline Mock is the only
+functional provider. The Metadata Studio uses a Qt worker to keep generation
+off the GUI thread, ignores cancelled or late work, and keeps user-entered and
+manually edited data intact on error.
+
 ## Publishing and platform status
 
 Stage 6 provides secret-safe publishing values, fake credentials, fake platform

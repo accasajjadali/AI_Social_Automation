@@ -207,3 +207,14 @@ def test_version_one_database_is_upgraded_additively(tmp_path):
     assert inspect(engine).has_table("channel_profiles")
     with engine.connect() as connection:
         assert connection.execute(text("SELECT MAX(version) FROM application_migrations")).scalar_one() == CURRENT_SCHEMA_VERSION
+
+
+def test_new_schema_v2_startup_is_idempotent(tmp_path):
+    database = tmp_path / f"new-{uuid4()}.sqlite3"
+    url = f"sqlite:///{database.as_posix()}"
+    create_database(url)
+    create_database(url)
+    engine = create_engine(url)
+    with engine.connect() as connection:
+        versions = connection.execute(text("SELECT version FROM application_migrations ORDER BY version")).scalars().all()
+    assert versions == list(range(1, CURRENT_SCHEMA_VERSION + 1))

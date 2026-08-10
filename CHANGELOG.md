@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased — Stage 10 AI Metadata Manager
+
+### Added
+
+- Workspace-scoped Channel Profiles with validated, secret-free writing
+  preferences, schema-v2 persistence, duplication, import, corruption-safe
+  decoding, and default-profile restoration.
+- Typed metadata requests/results, deterministic cross-platform guidance,
+  provider-neutral prompt construction, and deterministic offline Mock output.
+- Desktop Channel Profiles and AI Metadata Studio pages with editable output,
+  safe copy/clear/cancel behavior, and injected worker execution.
+
+### Security
+
+- Metadata uses the existing single `AiEngine`; no hosted transport, vendor
+  SDK, API key, credential editing, prompt history, or publishing behavior was
+  added.
+
 ## 0.2.0 — 2026-08-01
 
 ### Added

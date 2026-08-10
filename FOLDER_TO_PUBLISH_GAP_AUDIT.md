@@ -7,7 +7,7 @@ files into short-form publishable assets, produce metadata, schedule at 09:00,
 13:00, 17:00, and 19:00, publish safely to connected platforms, and show the
 whole outcome in one desktop workflow.
 
-**Repository-only completion for that workflow: approximately 28%.** This is a
+**Repository-only completion for that workflow: approximately 24%.** This is a
 workflow estimate, not a claim about the quality or completion of the existing
 Stages 1–10. The repository has durable local media, editing, queue, account,
 and metadata foundations. The critical connections that make the requested
@@ -24,6 +24,11 @@ social posts.
 This audit is based on the current desktop composition and repository evidence;
 it does not infer success from tests using fake adapters or from historical
 private-pilot records.
+
+The required workflow also includes explicit, many-to-many routing from source
+folders to exact destination accounts. That routing is not represented by the
+current local media, account, or queue records and materially lowers the
+end-to-end completion estimate.
 
 ## Evidence reviewed
 
@@ -55,6 +60,9 @@ Important current runtime facts:
 | --- | --- | --- |
 | Select a source folder | **4 — Missing** | Media Library uses a file picker (`getOpenFileNames`), not a folder picker or persisted folder source. |
 | Scan folder / retain unprocessed selection | **4 — Missing** | No source-folder record, scan cursor, file-discovery policy, watcher, or processed-source ledger exists. |
+| Multiple connected accounts per platform | **3 — Partial/scaffold** | Account and credential boundaries exist, but normal desktop composition supplies no active adapters and has no account-to-folder routing model. |
+| Explicit source-folder to account routing | **4 — Missing** | There is no persisted many-to-many mapping, mapping-specific enablement, or mapping-specific source processing state. |
+| Per-account schedules, profiles, presets, and queue history | **4 — Missing** | Profiles, schedules, editing models, and queues exist independently; no single route binds their configuration to an exact destination identity. |
 | Manual media import and managed local storage | **1 — Production-ready and GUI-connected** | Media Library, batch import controller, Media Import Service, Media Asset repository, and workspace-managed storage are composed. |
 | Technical video inspection | **3 — Partial/scaffold** | Probe abstractions and FFprobe work exist, but normal desktop import uses filesystem-only metadata; no production stream-analysis policy is connected. |
 | Transcription | **4 — Missing** | Subtitle models exist, but no transcription provider, job, transcript persistence, or UI workflow was found. |
@@ -78,6 +86,72 @@ Important current runtime facts:
 | Platform-native scheduled posts | **5 — Blocked external** | Requires each platform’s current API capabilities, permissions, review, and account eligibility; none is wired. |
 | Publish / record remote IDs / recover ambiguity | **3 — Partial/scaffold** | Safe local audit/recovery concepts and legacy/pilot evidence exist; production desktop transports are disabled and unconfigured. |
 | One coherent folder-to-publish GUI | **4 — Missing** | Current navigation exposes separate Media Library, Editor, Metadata Studio, Queue, Schedules, and Accounts pages. No orchestration page/workflow links them. |
+
+## Mandatory multi-account folder-routing model
+
+Multi-account routing is a core product requirement, not an optional extension.
+The persisted model must express this exact route:
+
+```text
+Source Folder -> Connected Account -> Platform -> Channel Profile
+              -> Schedule -> Editing Preset
+```
+
+Each destination uses its stable, platform-provided account/page/channel ID as
+the identity key. Display names are presentation-only and cannot be used for
+routing, credentials, duplicate prevention, defaulting, or recovery. A route is
+an explicit mapping between one persisted source folder and one exact connected
+destination account. It must support examples such as `D:\Videos\YouTube_Channel_A`
+to YouTube Channel A, `D:\Videos\Facebook_Page_A` to Facebook Page A, and a
+separate folder for each Instagram or TikTok account.
+
+### Required data model and invariants
+
+1. Support multiple accounts on every supported platform; allow one account to
+   consume multiple folders and one folder to intentionally serve multiple
+   accounts. Every many-to-many association is explicit and user-created.
+2. Store one routing mapping with immutable mapping ID, workspace ID, folder ID,
+   connected-account ID, stable destination ID, platform, enabled/paused state,
+   creation/update/audit metadata, and a retirement policy that preserves
+   history.
+3. Each mapping owns or explicitly references independent Channel Profile,
+   schedule policy, editing preset, hook style, subtitle style, aspect ratio,
+   and metadata defaults. Resolve these by mapping ID at job creation and record
+   a safe immutable configuration snapshot/version for recovery.
+4. Source-file processing state is **per mapping**, not global: discovered,
+   queued, processing, rendered, scheduled, published, failed, skipped, and
+   duplicate. Pausing/removing a mapping stops new work but never deletes
+   historical mapping, queue, attempt, or audit records.
+5. Duplicate identity must include source fingerprint, mapping ID, exact
+   destination account ID, platform, and output/attempt identity. The same
+   video cannot create a second post for one mapping/account, but may create a
+   distinct job for another account only when an explicit mapping authorizes it.
+   Remote post ID and publication state remain tied to that destination.
+6. Credential references, refresh permissions, rate limits, disconnected state,
+   errors, retries, and transport activation are isolated by exact connected
+   account identity. A credential reference for Account A must never be selected
+   for Account B, even if both share a platform and display name.
+7. Every restart reconstructs mapping-specific work and preserves idempotency. A
+   mapping change cannot silently retarget already-created jobs.
+
+### Required GUI workflow
+
+Create an **Accounts & Folder Mappings** workflow, linked from the primary
+Folder-to-Publish experience, where a user can:
+
+- connect/reconnect an account and see platform plus verified stable identity;
+- choose a source folder, Channel Profile, editing preset, hook/subtitle style,
+  aspect ratio, metadata defaults, and schedule policy;
+- enable, pause, edit, or retire a mapping with confirmation;
+- see mapping-specific next scheduled video, queue, remote-publication history,
+  warnings, and disconnected/paused state; and
+- detect conflicting folders, duplicate mappings, invalid destination identity,
+  unavailable credentials, and output collisions before start.
+
+The page must never infer a broadcast route from all connected accounts. The
+primary Start Automation action processes each enabled mapping independently.
+Account/profile changes or reconnects must not create a mapping or retarget
+historic work.
 
 ## What currently works in the desktop application
 
@@ -124,20 +198,47 @@ offline-safe defaults. No task may make remote dispatch default-on.
 **Type:** Coding. **Depends on:** current media/workspace persistence.
 
 - Add additive migrations and typed domain records for a folder source, source
-  file fingerprint, processing state, automation run, derived output, and safe
-  audit references.
+  file fingerprint, source-folder/account mapping, mapping-specific processing
+  state, automation run, derived output, and safe audit references.
+- Make the mapping many-to-many and explicit. It must bind a folder to one exact
+  stable connected-account identity and independently reference Channel Profile,
+  schedule, editing preset, hook/subtitle styles, aspect ratio, metadata
+  defaults, and enabled/paused status.
 - Define deterministic state transitions, idempotency keys, ownership, deletion
-  rules, and recovery/rollback behavior.
+  rules, and recovery/rollback behavior. Duplicate identity must include source
+  fingerprint, mapping ID, account ID, platform, and output/attempt identity.
 - Never store media bytes, secrets, raw provider output, or arbitrary exception
   objects in these records.
 
-**Acceptance:** two workspaces cannot see each other’s sources/runs; repeated
-scan does not create duplicate source records; restart reconstructs state;
-foreign-key/rollback tests pass. **Tests:** repository/migration/domain tests.
+**Acceptance:** two workspaces cannot see each other’s sources/runs/mappings;
+repeated scan does not create duplicate source records for the same mapping;
+the same source can create a job for a different account only through an
+explicit mapping; restart reconstructs state; pause/retire stops new jobs but
+retains history; foreign-key/rollback tests pass. **Tests:** repository,
+migration, routing-identity, and domain tests.
+
+#### FP-02A — Accounts & Folder Mappings service and GUI
+
+**Type:** Coding. **Depends on:** FP-01 and existing account/profile services.
+
+- Create one injected application service and PySide6 workflow for listing exact
+  platform identities and creating/editing/enabling/pausing/retiring mappings.
+- Prevent duplicate active mappings for the same folder/account/destination;
+  detect folder/output conflicts without forbidding intentional shared-folder
+  routes. Preserve account isolation, credential-reference boundaries, and
+  mapping-specific queue/history views.
+- Provide mapping-specific next schedule, selected profile/preset metadata, and
+  safe validation errors. Do not create repositories or sessions in widgets.
+
+**Acceptance:** a user can map Folder A only to Account A and Folder B only to
+Account B, intentionally add a shared folder route, and observe independent
+configuration/state. A profile or reconnect update never silently retargets a
+mapping. **Tests:** composed temporary-database GUI/application integration
+tests, including stable-ID rather than display-name matching.
 
 #### FP-02 — Folder picker, scan, and unprocessed-file policy
 
-**Type:** Coding. **Depends on:** FP-01.
+**Type:** Coding. **Depends on:** FP-01 and FP-02A.
 
 - Add a folder selection page/control and explicitly scoped scan action; do not
   silently watch folders at startup.
@@ -249,12 +350,16 @@ manual copy/paste; unavailable AI produces safe local fallback/remediation.
 **Type:** Coding. **Depends on:** FP-01 through FP-10.
 
 - Add one guided desktop workflow connecting source folder, selected files,
-  analysis, review, render, metadata, account target, and queue creation.
+  analysis, review, render, metadata, account target, and queue creation. It
+  must enumerate enabled mappings and process every mapping independently rather
+  than broadcasting selected files to all connected accounts.
 - It must expose state/progress/errors and link to existing specialist pages
   without creating feature-local repositories/services.
 
 **Acceptance:** a user can complete a local folder → reviewed outputs → queued
-intent flow from one screen; no hidden background publish action occurs.
+intent flow from one screen for each explicit mapping; Folder A cannot create a
+job for Account B without an A-to-B mapping; no hidden background publish action
+occurs.
 
 #### FP-12 — Slot planner and truthful scheduling policy
 
@@ -262,6 +367,8 @@ intent flow from one screen; no hidden background publish action occurs.
 
 - Implement a timezone-explicit planner for 09:00, 13:00, 17:00, and 19:00;
   define DST, conflicts, missed slots, editing, and one-output-per-slot rules.
+- Resolve schedule/timezone by mapping ID, so different accounts and folders
+  receive independent schedules even on the same platform.
 - Clearly label local-only versus platform-native schedules. A local schedule
   must say it needs the desktop/service running.
 
@@ -275,7 +382,8 @@ presented as laptop-off reliable until a native/hosted executor is confirmed.
 **Type:** Coding. **Depends on:** FP-11/FP-12 and relevant external approvals.
 
 - Extend existing S8 activation/kill-switch/per-account policy to derived-output
-  eligibility and an explicit user confirmation step.
+  eligibility and an explicit user confirmation step. Bind activation and every
+  credential/transport lookup to the mapping’s exact stable destination ID.
 - Require a valid credential reference, approved account/channel, transport
   readiness, and audit intent before any dispatch.
 
@@ -323,8 +431,9 @@ the UI and tested through deterministic fakes plus authorized pilot evidence.
 - Provide unified output-level status, safe remote IDs/URLs where permitted,
 attempt history, immutable audit transitions, safe retry choices, and an
 operator recovery screen.
-- Extend idempotency from queue intent to source fingerprint, derivative hash,
-account, platform, and remote attempt identity.
+- Extend idempotency from queue intent to source fingerprint, mapping ID,
+  derivative hash, exact account/destination identity, platform, and remote
+  attempt identity. Expose mapping-specific failures, retries, and rate limits.
 
 **Acceptance:** duplicate clicks/restarts/callbacks cannot create an unobserved
 second post; ambiguous remote state blocks automatic retry and tells the user
@@ -332,7 +441,7 @@ what to inspect.
 
 #### FP-18 — Product readiness, packaging, and end-to-end regression suite
 
-**Type:** Coding/release. **Depends on:** FP-01–FP-17.
+**Type:** Coding/release. **Depends on:** FP-01 through FP-17, including FP-02A.
 
 - Add a fully offline deterministic E2E fixture (folder → output → mocked
 platform record) and a separately gated live-pilot protocol.
@@ -361,7 +470,7 @@ copying secrets into the repository.
 ## Dependency order
 
 ```text
-FP-01 → FP-02 → FP-03 → FP-04 → FP-05 → FP-06 → FP-07 → FP-08
+FP-01 → FP-02A → FP-02 → FP-03 → FP-04 → FP-05 → FP-06 → FP-07 → FP-08
                                            └────→ FP-09
 FP-04 + FP-07 + FP-08 → FP-10 → FP-11 → FP-12 → FP-13
 FP-13 + EXT-03/07 → FP-14 ┐
@@ -370,7 +479,7 @@ FP-13 + EXT-05/07 → FP-16 ┘
 ```
 
 Do not start a platform adapter before FP-13 establishes common derived-output
-governance. Do not promise laptop-off schedules before EXT-07 verifies a
+and exact-account governance. Do not promise laptop-off schedules before EXT-07 verifies a
 platform-native schedule or an explicitly approved always-on dispatcher is
 designed and operated.
 
@@ -381,18 +490,25 @@ layers.
 
 ### Deterministic offline acceptance
 
-1. In a temporary workspace, choose a fixture folder containing multiple video
-   files, an unsupported file, and a duplicate.
-2. Scan, choose only unprocessed supported files, inspect eligibility, produce
-   transcript/proposals, approve clips, create subtitle/aspect edit plans, and
-   render managed outputs with a fake FFmpeg execution boundary where required.
-3. Generate editable metadata through the injected Mock provider, schedule the
-   outputs across 09:00/13:00/17:00/19:00 with an injected timezone/clock, and
-   create queue intent using fake platform adapters.
-4. Exercise restart, cancellation, duplicate-click, persistence rollback,
-   late-callback, ambiguous-completion, and recovery paths.
-5. Assert source immutability, exact output lineage, no secret/log leakage, and
-   one independent workflow state per workspace.
+1. In a temporary workspace, choose two fixture folders with different videos,
+   plus an unsupported file and a duplicate. Create Folder A -> Account A and
+   Folder B -> Account B mappings with different profiles and schedules.
+2. Scan, choose only unprocessed supported files, and prove Folder A creates no
+   job for Account B and Folder B creates none for Account A. Add one explicit
+   shared-folder mapping and prove that it is the only permitted cross-account
+   route.
+3. Inspect eligibility, produce transcript/proposals, approve clips, create
+   subtitle/aspect edit plans, and render managed outputs with a fake FFmpeg
+   execution boundary where required.
+4. Generate editable metadata through the injected Mock provider, resolve it by
+   mapping, schedule across 09:00/13:00/17:00/19:00 with an injected
+   timezone/clock, and create queue intent using fake platform adapters.
+5. Exercise account-specific restart, cancellation, pause/remove mapping,
+   duplicate-click, persistence rollback, late-callback, ambiguous-completion,
+   disconnected account, rate-limit, and recovery paths.
+6. Assert per-account duplicate prevention, exact output lineage, source
+   immutability, no secret/log leakage, and independent workflow state per
+   workspace and mapping.
 
 ### Controlled live acceptance (only after all external gates)
 
@@ -407,13 +523,17 @@ layers.
 
 ## Definition of product complete
 
-The requested product is complete only when all FP-01 through FP-18 have passed
-their focused and full regression suites, all applicable EXT gates have
-authorized evidence, a user can execute the unified GUI workflow without manual
-cross-page reconstruction, and every selected platform has a truthful delivery
-status. “Schedule while the laptop is off” is complete only for a verified
-platform-native schedule or a separately approved, monitored always-on service;
-the present desktop scheduler does not meet that condition.
+The requested product is complete only when all FP-01 through FP-18, including
+mandatory FP-02A, have passed their focused and full regression suites, all
+applicable EXT gates have authorized evidence, and a user can execute the
+unified GUI workflow without manual cross-page reconstruction. Completion also
+requires explicit many-to-many folder-to-account mappings, stable destination
+identity, per-mapping profiles/presets/schedules/state, and tested isolation:
+Folder A must never reach Account B without an explicit mapping, while an
+explicit shared-folder mapping remains supported. Every selected platform must
+have a truthful delivery status. “Schedule while the laptop is off” is complete
+only for a verified platform-native schedule or a separately approved, monitored
+always-on service; the present desktop scheduler does not meet that condition.
 
 ## Scope guardrails
 
@@ -429,11 +549,12 @@ the present desktop scheduler does not meet that condition.
 
 ## Totals and next action
 
-- **Coding tasks:** 18.
+- **Coding tasks:** 19 (FP-02A is a mandatory routing task).
 - **One-time external setup/approval tasks:** 8.
-- **Immediate recommended starting task:** FP-01 — Folder-source and
-  automation-run persistence. It creates the durable identity and idempotency
-  boundary every later scanner, render, schedule, and publish operation needs.
+- **Immediate recommended starting task:** FP-01 — Folder-source,
+  account-mapping, and automation-run persistence. It creates the durable
+  routing identity and idempotency boundary every later scanner, render,
+  schedule, and publish operation needs.
 - **Primary blockers:** missing transcription/render composition and unavailable
   approved remote transports; platform-specific API approval/scheduling policy;
   no current laptop-off executor.

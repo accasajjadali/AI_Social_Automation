@@ -41,3 +41,4 @@ def create_database(database_url: str) -> None:
                 # Legacy values pending/expired/error map deterministically to configured/invalid/invalid.
                 connection.execute(text("UPDATE social_accounts SET status = CASE connection_status WHEN 'pending' THEN 'configured' WHEN 'expired' THEN 'invalid' WHEN 'error' THEN 'invalid' ELSE connection_status END WHERE status IS NULL OR trim(status) = ''"))
                 connection.execute(text("UPDATE social_accounts SET connection_status = status WHERE connection_status IS NULL OR trim(connection_status) = ''"))
+    engine.dispose()

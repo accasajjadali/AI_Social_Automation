@@ -3,6 +3,23 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 from app.domain.editing.exports import ExportRequest, plan_export
+from app.application.channel_profiles import ChannelProfile
+
+
+class ChannelProfileService:
+    """Workspace-bound application boundary for channel profile operations."""
+    def __init__(self, repository, workspace_id: str):
+        if not workspace_id.strip(): raise ValueError("workspace_id is required")
+        self.repository, self.workspace_id = repository, workspace_id
+    def create(self, profile: ChannelProfile): return self.repository.create(self.workspace_id, profile)
+    def get(self, profile_id: str): return self.repository.get(self.workspace_id, profile_id)
+    def list(self): return self.repository.list(self.workspace_id)
+    def update(self, profile: ChannelProfile): return self.repository.update(self.workspace_id, profile)
+    def delete(self, profile_id: str): return self.repository.delete(self.workspace_id, profile_id)
+    def duplicate(self, profile_id: str, name: str | None = None): return self.repository.duplicate(self.workspace_id, profile_id, name)
+    def set_default(self, profile_id: str | None): return self.repository.set_default(self.workspace_id, profile_id)
+    def get_default(self): return self.repository.get_default(self.workspace_id)
+    def import_json(self, value: str): return self.repository.import_json(self.workspace_id, value)
 @dataclass(frozen=True)
 class DashboardState:
     media_count: int = 0; project_count: int = 0; recent_imports: tuple = (); recent_projects: tuple = (); render_activity: tuple = ()

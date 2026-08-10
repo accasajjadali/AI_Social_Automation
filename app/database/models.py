@@ -181,6 +181,8 @@ class FolderSourceFileRecord(Base):
     state: Mapped[str] = mapped_column(String(16), default="discovered", index=True)
     remote_post_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
     safe_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    probe_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    eligibility: Mapped[str] = mapped_column(String(24), default="pending", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 

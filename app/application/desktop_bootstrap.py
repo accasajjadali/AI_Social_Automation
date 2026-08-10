@@ -17,7 +17,7 @@ from app.application.publishing_scheduler import PublishingSchedulerService
 from app.application.remote_dispatch_activation import RemoteDispatchActivationService
 from app.application.settings import ApplicationSettingsController, LocalApplicationSettingsRepository
 from app.config import load_settings
-from app.media.probes import FilesystemMetadataProbe
+from app.media.probes import FFprobeMetadataProbe, FallbackMediaMetadataProbe, FilesystemMetadataProbe
 from app.repositories.editing_projects import EditingProjectRepository
 from app.repositories.media_assets import MediaAssetRepository
 from app.repositories.publishing_queue import PublishingQueueRepository
@@ -143,7 +143,7 @@ def build_desktop_runtime(
         channel_profiles = ChannelProfileService(channel_profile_repository, workspace.id)
         metadata_generation = MetadataGenerationService(channel_profile_repository, ai_engine, workspace.id)
         routing_repository = FolderRoutingRepository(sessions)
-        folder_mappings = FolderMappingsService(routing_repository, services.accounts, channel_profiles, workspace.id, FolderScanService(routing_repository, tuple(settings.supported_video_extensions)))
+        folder_mappings = FolderMappingsService(routing_repository, services.accounts, channel_profiles, workspace.id, FolderScanService(routing_repository, tuple(settings.supported_video_extensions), FallbackMediaMetadataProbe((FFprobeMetadataProbe(), FilesystemMetadataProbe()))))
         database_path = Path(settings.database_url.removeprefix("sqlite:///"))
         operations = OperationsController(
             diagnostics=DiagnosticsService(sessions=sessions, workspace_id=workspace.id, secret_store=None, adapter_states=("all adapters unavailable",)),

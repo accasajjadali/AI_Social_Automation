@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import json
 
 from sqlalchemy import select
 
@@ -250,3 +251,10 @@ class FolderRoutingRepository:
                 FolderSourceFileRecord.mapping_id == mapping_id,
             ).order_by(FolderSourceFileRecord.created_at, FolderSourceFileRecord.id)).all()
             return tuple(self._file(record) for record in records)
+
+    def record_probe(self, workspace_id: str, source_file_id: str, metadata: dict[str, object], eligibility: str, safe_error_code: str | None = None) -> None:
+        with self.sessions.begin() as session:
+            record = session.scalar(select(FolderSourceFileRecord).where(FolderSourceFileRecord.workspace_id == workspace_id, FolderSourceFileRecord.id == source_file_id))
+            if record is None: raise KeyError(source_file_id)
+            record.probe_json = json.dumps(metadata, sort_keys=True, separators=(",", ":"))
+            record.eligibility, record.safe_error_code, record.updated_at = eligibility, safe_error_code, datetime.now(timezone.utc)

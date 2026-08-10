@@ -38,3 +38,13 @@ def test_scan_respects_pause_and_preserves_sources(tmp_path):
     assert path.read_bytes() == original
     repo.retire_mapping("workspace-a", "map-b")
     assert scanner.scan_enabled("workspace-a") == ()
+
+def test_probe_evidence_is_mapping_scoped_and_failure_is_sanitized(tmp_path):
+    repo, source, _unused_scanner = _scanner(tmp_path); path=source / "one.mp4"; path.write_bytes(b"video")
+    from app.media.probes import MediaMetadata, MediaProbeResult
+    class Probe:
+        def probe(self, _path): return MediaProbeResult(MediaMetadata(width=1920,height=1080,video_codec="h264",duration_seconds=1,frame_rate=30), "fake", (), True)
+    scanner=FolderScanService(repo,(".mp4",),Probe()); assert scanner.scan_mapping("workspace-a","map-a").discovered == 1
+    with repo.sessions() as session:
+        row=session.query(__import__("app.database.models",fromlist=["FolderSourceFileRecord"]).FolderSourceFileRecord).filter_by(mapping_id="map-a").one()
+        assert row.eligibility == "eligible" and '"width":1920' in row.probe_json

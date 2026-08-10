@@ -19,9 +19,9 @@ class MappingScanResult:
 
 class FolderScanService:
     """No-write source inspection except durable mapping-local discovery rows."""
-    def __init__(self, routing_repository, supported_extensions: tuple[str, ...]):
+    def __init__(self, routing_repository, supported_extensions: tuple[str, ...], probe=None):
         self.repository = routing_repository
-        self.extensions = frozenset(item.casefold() for item in supported_extensions)
+        self.extensions = frozenset(item.casefold() for item in supported_extensions); self.probe = probe
 
     @staticmethod
     def _skip(path: Path) -> str | None:
@@ -75,6 +75,14 @@ class FolderScanService:
             stored=self.repository.get_or_create_source_file(item)
             if stored.id == item.id: discovered += 1
             else: existing += 1
+            if self.probe is not None:
+                try:
+                    result=self.probe.probe(path); metadata=result.metadata
+                    values={name:getattr(metadata,name) for name in metadata.__dataclass_fields__}
+                    eligible="eligible" if result.metadata_complete and metadata.width and metadata.height and metadata.video_codec else "degraded"
+                    self.repository.record_probe(workspace_id, stored.id, values, eligible)
+                except Exception:
+                    self.repository.record_probe(workspace_id, stored.id, {}, "ineligible", "media_probe_failed")
         return MappingScanResult(mapping_id, discovered, existing, tuple(skipped))
 
     def scan_enabled(self, workspace_id: str) -> tuple[MappingScanResult, ...]:

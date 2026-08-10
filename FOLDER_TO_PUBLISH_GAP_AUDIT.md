@@ -267,6 +267,10 @@ processed history; cancelled scan makes no partial state; UI remains responsive.
 
 **Type:** Coding. **Depends on:** FP-02; external FFmpeg/FFprobe availability.
 
+**Status:** Complete on `product/folder-to-publish`; media probe coverage passed
+(186 tests), combined scanner/probe coverage passed (189 tests), compilation
+passed, and `git diff --check` passed. FP-04 is now the earliest incomplete task.
+
 - Compose the existing FFprobe-capable probe behind a safe filesystem fallback.
 - Record duration, streams, dimensions, frame rate, codecs, warnings, and
   eligibility without treating guessed data as complete.

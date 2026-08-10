@@ -1,7 +1,7 @@
 """Forward-only additive migration ledger for local schema checkpoints."""
 from __future__ import annotations
-from sqlalchemy import text
-CURRENT_SCHEMA_VERSION=3
+from sqlalchemy import inspect, text
+CURRENT_SCHEMA_VERSION=4
 class MigrationError(ValueError): pass
 def apply_migrations(engine):
     with engine.begin() as connection:
@@ -94,5 +94,9 @@ def apply_migrations(engine):
                     ("ix_folder_derived_outputs_mapping_id", "folder_derived_outputs", "mapping_id"),
                 ):
                     connection.execute(text(f"CREATE INDEX IF NOT EXISTS {index} ON {table} ({column})"))
+            if item == 4:
+                columns = {item["name"] for item in inspect(connection).get_columns("folder_source_files")}
+                if "probe_json" not in columns: connection.execute(text("ALTER TABLE folder_source_files ADD COLUMN probe_json TEXT"))
+                if "eligibility" not in columns: connection.execute(text("ALTER TABLE folder_source_files ADD COLUMN eligibility VARCHAR(24) NOT NULL DEFAULT 'pending'"))
             connection.execute(text("INSERT INTO application_migrations(version,applied_at) VALUES (:version,CURRENT_TIMESTAMP)"),{"version":item})
         return CURRENT_SCHEMA_VERSION

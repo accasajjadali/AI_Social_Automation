@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from hashlib import sha256
+import re
 from typing import Mapping, Protocol
 
 
@@ -121,6 +122,10 @@ class MockAiProvider:
         digest = sha256(f"{request.feature}\x00{request.prompt}".encode("utf-8")).hexdigest()[:16]
         text = f"Mock suggestion for {request.feature}: {digest}"
         data = {"feature": request.feature, "suggestion_id": digest} if request.require_json else None
+        if request.feature == "metadata" and request.require_json and "Requested outputs:" in request.prompt:
+            requested = re.findall(r"^- ([a-z_]+): (\d+) ", request.prompt, flags=re.MULTILINE)
+            topic = next((line[7:] for line in request.prompt.splitlines() if line.startswith("Topic: ")), "content")
+            data = {"values": {name: tuple(f"{topic} {name.replace('_', ' ')} {i + 1} {digest}" for i in range(int(count))) for name, count in requested}, "warnings": ()}
         return AiResponse(provider_id="mock", text=text, structured_data=data)
 
 

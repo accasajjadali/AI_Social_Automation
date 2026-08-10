@@ -1,6 +1,8 @@
 """Channel Profile management view using an injected workspace-bound service."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
@@ -10,11 +12,19 @@ from PySide6.QtWidgets import (
 from app.application.channel_profiles import ChannelProfile, ChannelPlatform
 
 
+@dataclass(frozen=True)
+class ChannelProfileChange:
+    """Typed, ID-based notification for a completed profile mutation."""
+
+    action: str
+    profile_id: str
+
+
 class ChannelProfilesPage(QWidget):
     def __init__(self, controller, on_changed=None, confirm_delete=None) -> None:
         super().__init__()
         self.controller = controller
-        self.on_changed = on_changed or (lambda: None)
+        self.on_changed = on_changed or (lambda _change: None)
         self.confirm_delete = confirm_delete or self._confirm_delete
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("Channel Profiles"))
@@ -64,26 +74,26 @@ class ChannelProfilesPage(QWidget):
             if profile.id == selected_id: selected_row = row
         if selected_row >= 0: self.table.selectRow(selected_row)
 
-    def _changed(self) -> None:
-        self.refresh(); self.on_changed()
+    def _changed(self, action: str, profile_id: str) -> None:
+        self.refresh(); self.on_changed(ChannelProfileChange(action, profile_id))
 
     def save(self) -> None:
         try:
-            self.controller.save(ChannelProfile(name=self.name.text(), platform=self.platform.currentText()))
+            profile = self.controller.save(ChannelProfile(name=self.name.text(), platform=self.platform.currentText()))
         except Exception:
             self.message.setText("Profile could not be saved. Check the entered values.")
             return
-        self.message.setText("Profile saved."); self._changed()
+        self.message.setText("Profile saved."); self._changed("saved", profile.id)
 
     def duplicate(self) -> None:
         profile = self.selected()
         if profile is None:
             self.message.setText("Select a profile to duplicate."); return
         try:
-            self.controller.duplicate(profile.id)
+            duplicate = self.controller.duplicate(profile.id)
         except Exception:
             self.message.setText("Profile could not be duplicated."); return
-        self.message.setText("Profile duplicated."); self._changed()
+        self.message.setText("Profile duplicated."); self._changed("duplicated", duplicate.id)
 
     def set_default(self) -> None:
         profile = self.selected()
@@ -93,7 +103,7 @@ class ChannelProfilesPage(QWidget):
             self.controller.set_default(profile.id)
         except Exception:
             self.message.setText("Profile default could not be changed."); return
-        self.message.setText("Default profile updated."); self._changed()
+        self.message.setText("Default profile updated."); self._changed("default_changed", profile.id)
 
     def delete(self) -> None:
         profile = self.selected()
@@ -106,4 +116,4 @@ class ChannelProfilesPage(QWidget):
             self.message.setText("Profile could not be deleted."); return
         if not deleted:
             self.message.setText("Profile could not be deleted."); return
-        self.message.setText("Profile deleted."); self._changed()
+        self.message.setText("Profile deleted."); self._changed("deleted", profile.id)

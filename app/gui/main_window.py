@@ -19,7 +19,7 @@ from app.gui.account_connections import AccountConnectionsPage
 from app.gui.publishing_schedule import PublishingSchedulePage
 from app.gui.operations import OperationsPage
 from app.gui.ai_providers import AiProvidersPage
-from app.gui.channel_profiles import ChannelProfilesPage
+from app.gui.channel_profiles import ChannelProfileChange, ChannelProfilesPage
 from app.application.channel_profiles_controller import ChannelProfilesController
 from app.gui.metadata_studio import MetadataStudioPage
 
@@ -68,9 +68,10 @@ class MainWindow(QMainWindow):
     def _projects_changed(self):
         self.refresh_dashboard()
 
-    def _profiles_changed(self):
+    def _profiles_changed(self, change: ChannelProfileChange):
         if hasattr(self, "metadata_studio_page"):
-            self.metadata_studio_page.refresh_profiles()
+            preferred = change.profile_id if change.action == "default_changed" else None
+            self.metadata_studio_page.refresh_profiles(preferred)
 
     def _select_page(self, index):
         self.pages.setCurrentIndex(index)

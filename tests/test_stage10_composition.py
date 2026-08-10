@@ -89,3 +89,38 @@ def test_composed_profile_pages_keep_persistence_and_studio_selector_in_sync(tmp
     assert "internal" not in profiles.message.text().lower()
     assert runtime.application.channel_profiles.get(original.id) is not None
     window.close()
+
+
+def test_default_change_notifies_studio_by_profile_id_without_overriding_ordinary_selection(tmp_path):
+    settings = settings_for(tmp_path); workspace = workspace_for(settings)
+    runtime = build_desktop_runtime(settings_loader=lambda *_: settings, workspace_id=workspace.id)
+    QApplication.instance() or QApplication([])
+    window = MainWindow(container=runtime.application, rename_provider=lambda _: None, confirm_delete=lambda: True)
+    profiles = window.channel_profiles_page; studio = window.metadata_studio_page
+    first = runtime.application.channel_profiles.create(ChannelProfile(name="Profile A"))
+    second = runtime.application.channel_profiles.create(ChannelProfile(name="Profile B"))
+    runtime.application.channel_profiles.set_default(first.id); profiles.refresh(); studio.refresh_profiles()
+    assert studio.profile.currentData() == first.id
+
+    second_row = next(row for row in range(profiles.table.rowCount()) if profiles.table.item(row, 0).data(256) == second.id)
+    profiles.table.selectRow(second_row); profiles.set_default()
+    assert runtime.application.channel_profiles.get_default().id == second.id
+    assert studio.profile.currentData() == second.id
+
+    studio.profile.setCurrentIndex(studio.profile.findData(first.id)); studio.refresh_profiles()
+    assert studio.profile.currentData() == first.id
+
+    studio.refresh_profiles(second.id); profiles.table.selectRow(second_row); profiles.confirm_delete = lambda: True; profiles.delete()
+    assert runtime.application.channel_profiles.get(second.id) is None
+    assert studio.profile.currentData() == first.id
+
+    runtime.application.channel_profiles.set_default(first.id); studio.refresh_profiles(first.id)
+    original_set_default = profiles.controller.set_default
+    profiles.controller.set_default = lambda _profile_id: (_ for _ in ()).throw(RuntimeError("unsafe internal detail"))
+    first_row = next(row for row in range(profiles.table.rowCount()) if profiles.table.item(row, 0).data(256) == first.id)
+    profiles.table.selectRow(first_row); profiles.set_default()
+    assert runtime.application.channel_profiles.get_default().id == first.id
+    assert studio.profile.currentData() == first.id
+    assert "unsafe" not in profiles.message.text().lower()
+    profiles.controller.set_default = original_set_default
+    window.close()

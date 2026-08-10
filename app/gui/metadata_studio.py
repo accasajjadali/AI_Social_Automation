@@ -128,7 +128,7 @@ class MetadataStudioPage(QWidget):
         if QApplication.clipboard() is not None:
             QApplication.clipboard().setText(value)
 
-    def refresh_profiles(self) -> None:
+    def refresh_profiles(self, preferred_profile_id: str | None = None) -> None:
         current = self.profile.currentData()
         self.profile.clear()
         listed = tuple(self.profiles.list())
@@ -138,14 +138,23 @@ class MetadataStudioPage(QWidget):
             label = f"{item.name}{' (Default)' if default and item.id == default.id else ''}"
             self.profile.addItem(label, item.id)
         selected_current = False
-        if current:
+        if preferred_profile_id:
+            index = self.profile.findData(preferred_profile_id)
+            if index >= 0:
+                self.profile.setCurrentIndex(index)
+                selected_current = True
+        if not selected_current and current:
             index = self.profile.findData(current)
             if index >= 0:
                 self.profile.setCurrentIndex(index)
                 selected_current = True
         if not selected_current and default is not None:
             index = self.profile.findData(default.id)
-            if index >= 0: self.profile.setCurrentIndex(index)
+            if index >= 0:
+                self.profile.setCurrentIndex(index)
+                selected_current = True
+        if not selected_current and listed:
+            self.profile.setCurrentIndex(0)
         if not listed:
             self.profile.setPlaceholderText("No Channel Profiles available")
             self.status.setText("No Channel Profiles are available. Create one before generating metadata.")

@@ -1,7 +1,7 @@
 """Forward-only additive migration ledger for local schema checkpoints."""
 from __future__ import annotations
 from sqlalchemy import inspect, text
-CURRENT_SCHEMA_VERSION=4
+CURRENT_SCHEMA_VERSION=5
 class MigrationError(ValueError): pass
 def apply_migrations(engine):
     with engine.begin() as connection:
@@ -98,5 +98,15 @@ def apply_migrations(engine):
                 columns = {item["name"] for item in inspect(connection).get_columns("folder_source_files")}
                 if "probe_json" not in columns: connection.execute(text("ALTER TABLE folder_source_files ADD COLUMN probe_json TEXT"))
                 if "eligibility" not in columns: connection.execute(text("ALTER TABLE folder_source_files ADD COLUMN eligibility VARCHAR(24) NOT NULL DEFAULT 'pending'"))
+            if item == 5:
+                connection.execute(text("""CREATE TABLE IF NOT EXISTS transcripts (
+                    id VARCHAR(36) PRIMARY KEY NOT NULL, workspace_id VARCHAR(36) NOT NULL REFERENCES workspaces(id),
+                    mapping_id VARCHAR(36) NOT NULL REFERENCES folder_account_mappings(id), source_file_id VARCHAR(36) NOT NULL REFERENCES folder_source_files(id),
+                    run_id VARCHAR(36) REFERENCES folder_automation_runs(id), source_fingerprint VARCHAR(128) NOT NULL,
+                    state VARCHAR(16) NOT NULL, provider_id VARCHAR(80) NOT NULL, language VARCHAR(32) NOT NULL,
+                    text TEXT NOT NULL DEFAULT '', segments_json TEXT NOT NULL DEFAULT '[]', safe_error_code VARCHAR(64),
+                    created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL
+                )"""))
+                connection.execute(text("CREATE INDEX IF NOT EXISTS ix_transcripts_identity ON transcripts (workspace_id,mapping_id,source_file_id,source_fingerprint)"))
             connection.execute(text("INSERT INTO application_migrations(version,applied_at) VALUES (:version,CURRENT_TIMESTAMP)"),{"version":item})
         return CURRENT_SCHEMA_VERSION

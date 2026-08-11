@@ -285,6 +285,10 @@ responses; no real external binary required in unit tests.
 
 **Type:** Coding. **Depends on:** FP-03; EXT-02.
 
+**Status:** Complete on `product/folder-to-publish`; focused transcript contracts
+and persistence coverage passed (2 tests), compilation passed, and `git diff
+--check` passed. FP-05 is now the earliest incomplete coding task.
+
 - Create one injected transcript engine contract, deterministic fake/local test
   implementation, transcript/cue persistence, cancellation, failures, and
   language selection.

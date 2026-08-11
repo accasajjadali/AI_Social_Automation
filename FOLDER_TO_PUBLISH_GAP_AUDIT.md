@@ -444,6 +444,14 @@ presented as laptop-off reliable until a native/hosted executor is confirmed.
 
 **Type:** Coding. **Depends on:** FP-11/FP-12 and relevant external approvals.
 
+**Status:** Complete on `agent/fp-13-governed-dispatch`; exact mapping,
+account, destination, source, derived-output hash, opaque credential reference,
+transport readiness, and explicit confirmation are revalidated before the
+existing persisted activation gate permits dispatch. Startup/reconnect/restore
+remain fail-closed. Focused governance coverage passed (30 tests), compilation
+passed, and `git diff --check` passed. Platform activation still requires the
+applicable external approvals; FP-14 through FP-16 are next where authorized.
+
 - Extend existing S8 activation/kill-switch/per-account policy to derived-output
   eligibility and an explicit user confirmation step. Bind activation and every
   credential/transport lookup to the mapping’s exact stable destination ID.

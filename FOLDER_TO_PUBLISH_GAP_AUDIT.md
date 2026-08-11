@@ -317,6 +317,11 @@ passed. FP-06 is now the earliest incomplete coding task.
 
 **Type:** Coding. **Depends on:** FP-05.
 
+**Status:** Complete on `product/folder-to-publish`; deterministic,
+non-destructive short-form edit-plan construction with exact rational timing,
+presets, crop/subtitle/hook choices, and source/proposal provenance is covered
+by focused tests. FP-07 is the next eligible task.
+
 - Build non-destructive derived editing projects from approved proposals.
 - Add platform presets, hook placement, crop/aspect configuration, subtitle
   sidecar/burn-in choices, and provenance from source to plan.

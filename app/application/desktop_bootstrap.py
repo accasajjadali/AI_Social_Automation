@@ -38,6 +38,7 @@ from app.repositories.folder_routing import FolderRoutingRepository
 from app.application.folder_mappings import FolderMappingsService
 from app.application.folder_scanner import FolderScanService
 from app.application.folder_workflow import FolderWorkflowController
+from app.scheduler.folder_slots import MappingSlotPlanner
 from app.domain.publishing import PublishingAccountReference, PublishingPlatform
 
 
@@ -145,7 +146,7 @@ def build_desktop_runtime(
         metadata_generation = MetadataGenerationService(channel_profile_repository, ai_engine, workspace.id)
         routing_repository = FolderRoutingRepository(sessions)
         folder_mappings = FolderMappingsService(routing_repository, services.accounts, channel_profiles, workspace.id, FolderScanService(routing_repository, tuple(settings.supported_video_extensions), FallbackMediaMetadataProbe((FFprobeMetadataProbe(), FilesystemMetadataProbe()))))
-        folder_workflow = FolderWorkflowController(routing_repository, folder_mappings.scanner, workspace.id)
+        folder_workflow = FolderWorkflowController(routing_repository, folder_mappings.scanner, workspace.id, slot_planner=MappingSlotPlanner(routing_repository, workspace.id))
         database_path = Path(settings.database_url.removeprefix("sqlite:///"))
         operations = OperationsController(
             diagnostics=DiagnosticsService(sessions=sessions, workspace_id=workspace.id, secret_store=None, adapter_states=("all adapters unavailable",)),

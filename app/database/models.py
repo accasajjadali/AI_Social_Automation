@@ -243,6 +243,10 @@ class ClipProposalRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
+class RenderAttemptRecord(Base):
+    __tablename__="render_attempts"
+    id: Mapped[str]=mapped_column(String(36),primary_key=True); workspace_id: Mapped[str]=mapped_column(String(36),ForeignKey("workspaces.id"),index=True); mapping_id: Mapped[str]=mapped_column(String(36),ForeignKey("folder_account_mappings.id"),index=True); source_file_id: Mapped[str]=mapped_column(String(36),ForeignKey("folder_source_files.id"),index=True); run_id: Mapped[str|None]=mapped_column(String(36),ForeignKey("folder_automation_runs.id"),nullable=True); proposal_id: Mapped[str|None]=mapped_column(String(36),ForeignKey("clip_proposals.id"),nullable=True); edit_plan_id: Mapped[str]=mapped_column(String(64),index=True); source_fingerprint: Mapped[str]=mapped_column(String(128)); attempt_number: Mapped[int]=mapped_column(Integer); state: Mapped[str]=mapped_column(String(16),index=True); progress: Mapped[int]=mapped_column(Integer,default=0); tool_version: Mapped[str|None]=mapped_column(String(160),nullable=True); partial_identity: Mapped[str|None]=mapped_column(String(128),nullable=True); final_path: Mapped[str|None]=mapped_column(Text,nullable=True); output_hash: Mapped[str|None]=mapped_column(String(128),nullable=True); probe_json: Mapped[str|None]=mapped_column(Text,nullable=True); warnings_json: Mapped[str]=mapped_column(Text,default="[]"); safe_error_code: Mapped[str|None]=mapped_column(String(64),nullable=True); created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc));updated_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),onupdate=lambda:datetime.now(timezone.utc))
+
 
 class Project(Base):
     __tablename__ = "projects"

@@ -52,7 +52,10 @@ class RenderExecutor:
         fd, temporary_name = tempfile.mkstemp(prefix=".render-", suffix=destination.suffix, dir=destination.parent)
         os.close(fd)
         temporary = Path(temporary_name)
-        arguments = tuple(str(temporary) if item == str(destination) else item for item in command.arguments)
+        # The executor owns this freshly-created partial file.  FFmpeg must be
+        # allowed to replace it even when the caller correctly protects the
+        # final destination with ``-n``.
+        arguments = tuple("-y" if item == "-n" else str(temporary) if item == str(destination) else item for item in command.arguments)
         try:
             try: code, stdout, stderr = self._runner(arguments, timeout=timeout)
             except subprocess.TimeoutExpired as exc: raise RenderTimeoutError("render timed out") from exc

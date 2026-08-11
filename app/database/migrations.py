@@ -1,7 +1,7 @@
 """Forward-only additive migration ledger for local schema checkpoints."""
 from __future__ import annotations
 from sqlalchemy import inspect, text
-CURRENT_SCHEMA_VERSION=6
+CURRENT_SCHEMA_VERSION=7
 class MigrationError(ValueError): pass
 def apply_migrations(engine):
     with engine.begin() as connection:
@@ -120,5 +120,8 @@ def apply_migrations(engine):
                     created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL
                 )"""))
                 connection.execute(text("CREATE INDEX IF NOT EXISTS ix_clip_proposals_identity ON clip_proposals (workspace_id,mapping_id,source_file_id,transcript_id,source_fingerprint,policy_version)"))
+            if item == 7:
+                connection.execute(text("""CREATE TABLE IF NOT EXISTS render_attempts (id VARCHAR(36) PRIMARY KEY NOT NULL, workspace_id VARCHAR(36) NOT NULL REFERENCES workspaces(id), mapping_id VARCHAR(36) NOT NULL REFERENCES folder_account_mappings(id), source_file_id VARCHAR(36) NOT NULL REFERENCES folder_source_files(id), run_id VARCHAR(36) REFERENCES folder_automation_runs(id), proposal_id VARCHAR(36) REFERENCES clip_proposals(id), edit_plan_id VARCHAR(64) NOT NULL, source_fingerprint VARCHAR(128) NOT NULL, attempt_number INTEGER NOT NULL, state VARCHAR(16) NOT NULL, progress INTEGER NOT NULL DEFAULT 0, tool_version VARCHAR(160), partial_identity VARCHAR(128), final_path TEXT, output_hash VARCHAR(128), probe_json TEXT, warnings_json TEXT NOT NULL DEFAULT '[]', safe_error_code VARCHAR(64), created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)"""))
+                connection.execute(text("CREATE INDEX IF NOT EXISTS ix_render_attempts_identity ON render_attempts (workspace_id,mapping_id,source_file_id,edit_plan_id,state)"))
             connection.execute(text("INSERT INTO application_migrations(version,applied_at) VALUES (:version,CURRENT_TIMESTAMP)"),{"version":item})
         return CURRENT_SCHEMA_VERSION

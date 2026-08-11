@@ -333,6 +333,11 @@ project; no source media is modified.
 
 **Type:** Coding. **Depends on:** FP-06; EXT-01.
 
+**Status:** Complete on `product/folder-to-publish`; EXT-01 was validated with
+FFmpeg/FFprobe 9.0 in a development-only process configuration. Deterministic
+render tests and a temporary real render/probe test passed; no machine-specific
+tool paths are persisted. FP-08 is the next eligible task.
+
 - Compose the existing `RenderExecutor` into a single worker-backed render
   service and durable render/output queue; use managed temporary paths,
   atomic promotion, cancellation, retry, cleanup, and output validation.

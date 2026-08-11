@@ -383,6 +383,12 @@ configured detector; manually chosen crop remains usable.
 
 **Type:** Coding. **Depends on:** FP-04 through FP-08.
 
+**Status:** Complete on `product/folder-to-publish`; approved mapping-scoped
+transcript, proposal, and rendered-output context creates editable per-platform
+typed metadata drafts through the existing single `AiEngine`. Prompts and raw
+provider responses are not persisted. Provider unavailability yields explicit
+local-edit remediation; FP-11 is the next eligible task.
+
 - Feed approved transcript/clip/output context into existing typed Metadata
   requests; retain visible manual editing and the current offline Mock fallback.
 - Keep all generation through the single `AiEngine` and never persist prompts or

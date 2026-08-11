@@ -401,6 +401,12 @@ manual copy/paste; unavailable AI produces safe local fallback/remediation.
 
 **Type:** Coding. **Depends on:** FP-01 through FP-10.
 
+**Status:** Complete on `product/folder-to-publish`; the desktop workflow page
+uses the single injected routing/scanning composition for an explicit mapping,
+shows mapping-scoped source state, runs scan/start work off the GUI thread, and
+supports pause/resume/refresh without starting remote publishing. Repeated
+starts reuse the active mapping run; FP-12 is next.
+
 - Add one guided desktop workflow connecting source folder, selected files,
   analysis, review, render, metadata, account target, and queue creation. It
   must enumerate enabled mappings and process every mapping independently rather

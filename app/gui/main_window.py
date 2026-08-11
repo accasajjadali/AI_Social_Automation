@@ -23,8 +23,9 @@ from app.gui.channel_profiles import ChannelProfileChange, ChannelProfilesPage
 from app.application.channel_profiles_controller import ChannelProfilesController
 from app.gui.metadata_studio import MetadataStudioPage
 from app.gui.folder_mappings import FolderMappingsPage
+from app.gui.folder_workflow import FolderWorkflowPage
 
-_PAGES = ("Dashboard", "Media Library", "Projects", "Editor", "Accounts", "Accounts & Folder Mappings", "AI Providers", "Channel Profiles", "AI Metadata Studio", "Publishing Queue", "Schedules", "Operations", "Export Queue", "Settings")
+_PAGES = ("Dashboard", "Media Library", "Projects", "Editor", "Accounts", "Accounts & Folder Mappings", "Folder Workflow", "AI Providers", "Channel Profiles", "AI Metadata Studio", "Publishing Queue", "Schedules", "Operations", "Export Queue", "Settings")
 
 
 class MainWindow(QMainWindow):
@@ -124,6 +125,9 @@ class MainWindow(QMainWindow):
         if name == "Accounts & Folder Mappings" and self.container and self.container.folder_mappings:
             self.folder_mappings_page = FolderMappingsPage(self.container.folder_mappings)
             return self.folder_mappings_page
+        if name == "Folder Workflow" and self.container and self.container.folder_workflow:
+            self.folder_workflow_page = FolderWorkflowPage(self.container.folder_workflow)
+            return self.folder_workflow_page
         if name == "AI Providers" and self.container and self.container.ai_providers:
             self.ai_providers_page = AiProvidersPage(self.container.ai_providers)
             return self.ai_providers_page

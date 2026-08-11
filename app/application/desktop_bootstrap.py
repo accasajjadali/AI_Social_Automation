@@ -37,6 +37,7 @@ from app.repositories.channel_profiles import ChannelProfileRepository
 from app.repositories.folder_routing import FolderRoutingRepository
 from app.application.folder_mappings import FolderMappingsService
 from app.application.folder_scanner import FolderScanService
+from app.application.folder_workflow import FolderWorkflowController
 from app.domain.publishing import PublishingAccountReference, PublishingPlatform
 
 
@@ -144,6 +145,7 @@ def build_desktop_runtime(
         metadata_generation = MetadataGenerationService(channel_profile_repository, ai_engine, workspace.id)
         routing_repository = FolderRoutingRepository(sessions)
         folder_mappings = FolderMappingsService(routing_repository, services.accounts, channel_profiles, workspace.id, FolderScanService(routing_repository, tuple(settings.supported_video_extensions), FallbackMediaMetadataProbe((FFprobeMetadataProbe(), FilesystemMetadataProbe()))))
+        folder_workflow = FolderWorkflowController(routing_repository, folder_mappings.scanner, workspace.id)
         database_path = Path(settings.database_url.removeprefix("sqlite:///"))
         operations = OperationsController(
             diagnostics=DiagnosticsService(sessions=sessions, workspace_id=workspace.id, secret_store=None, adapter_states=("all adapters unavailable",)),
@@ -169,6 +171,7 @@ def build_desktop_runtime(
             channel_profiles=channel_profiles,
             metadata_generation=metadata_generation,
             folder_mappings=folder_mappings,
+            folder_workflow=folder_workflow,
         )
         return DesktopRuntime(services, application, workspace.id)
     except DesktopStartupError:

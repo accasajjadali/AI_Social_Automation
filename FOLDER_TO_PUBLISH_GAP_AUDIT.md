@@ -366,6 +366,11 @@ timing conversion to floats.
 
 **Type:** Coding. **Depends on:** FP-06; EXT-02 or an approved local detector.
 
+**Status:** Complete on `product/folder-to-publish`; a capability-gated detector
+boundary and manual crop fallback are tested. No detector is configured or
+claimed; EXT-02 remains required for real face-focused reframing. FP-10 is the
+next eligible task.
+
 - Add one capability-gated local detector/tracker boundary, deterministic fake
   tests, manual crop fallback, and truthful “not available” status.
 

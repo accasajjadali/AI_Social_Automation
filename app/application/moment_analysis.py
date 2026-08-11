@@ -170,7 +170,7 @@ class MomentAnalysisService:
                 raise MomentAnalysisError("The transcript is stale and must be reacquired.")
             try:
                 duration = float(json.loads(source.probe_json or "{}")["duration_seconds"])
-                content = TranscriptRepository._decode(transcript)
+                content = TranscriptRepository(self._sessions)._decode(transcript)
             except (KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
                 raise MomentAnalysisError("Technical media evidence is unavailable.") from error
             transcript_id = transcript.id

@@ -65,35 +65,45 @@ def _persistence(tmp_path):
     return sessions, source, transcript_id
 
 
+def _dispose(sessions) -> None:
+    sessions.kw["bind"].dispose()
+
+
 def test_proposals_are_idempotent_superseded_and_mapping_isolated():
     with TemporaryDirectory(prefix="fp05-", dir=Path.cwd()) as directory:
         sessions, source, transcript_id = _persistence(Path(directory))
-        proposals = DeterministicMomentAnalyzer().analyze(_transcript(), 100, MomentAnalysisPolicy(automatic_count=2, automatic_duration_seconds=12, minimum_duration_seconds=10, maximum_duration_seconds=20))
-        repository = ClipProposalRepository(sessions)
-        saved = repository.save("workspace-a", "map-a", source.id, None, transcript_id, "fingerprint", "v1", proposals)
-        assert repository.save("workspace-a", "map-a", source.id, None, transcript_id, "fingerprint", "v1", proposals) == saved
-        assert repository.list_active("workspace-a", "map-a", source.id) == saved
-        replacement = DeterministicMomentAnalyzer().analyze(
-            _transcript(), 100,
-            MomentAnalysisPolicy(version="v2", automatic_count=2, automatic_duration_seconds=12,
-                                 minimum_duration_seconds=10, maximum_duration_seconds=20),
-        )
-        repository.save("workspace-a", "map-a", source.id, None, transcript_id, "fingerprint", "v2", replacement)
-        with sessions() as session:
-            assert session.scalars(select(ClipProposalRecord).where(ClipProposalRecord.state == "superseded")).all()
-        with pytest.raises(ValueError, match="evidence"):
-            repository.save("workspace-a", "wrong-map", source.id, None, transcript_id, "fingerprint", "v3", proposals)
+        try:
+            proposals = DeterministicMomentAnalyzer().analyze(_transcript(), 100, MomentAnalysisPolicy(automatic_count=2, automatic_duration_seconds=12, minimum_duration_seconds=10, maximum_duration_seconds=20))
+            repository = ClipProposalRepository(sessions)
+            saved = repository.save("workspace-a", "map-a", source.id, None, transcript_id, "fingerprint", "v1", proposals)
+            assert repository.save("workspace-a", "map-a", source.id, None, transcript_id, "fingerprint", "v1", proposals) == saved
+            assert repository.list_active("workspace-a", "map-a", source.id) == saved
+            replacement = DeterministicMomentAnalyzer().analyze(
+                _transcript(), 100,
+                MomentAnalysisPolicy(version="v2", automatic_count=2, automatic_duration_seconds=12,
+                                     minimum_duration_seconds=10, maximum_duration_seconds=20),
+            )
+            repository.save("workspace-a", "map-a", source.id, None, transcript_id, "fingerprint", "v2", replacement)
+            with sessions() as session:
+                assert session.scalars(select(ClipProposalRecord).where(ClipProposalRecord.state == "superseded")).all()
+            with pytest.raises(ValueError, match="evidence"):
+                repository.save("workspace-a", "wrong-map", source.id, None, transcript_id, "fingerprint", "v3", proposals)
+        finally:
+            _dispose(sessions)
 
 
 def test_service_uses_current_persisted_evidence_and_sanitizes_missing_probe():
     with TemporaryDirectory(prefix="fp05-", dir=Path.cwd()) as directory:
         sessions, source, _transcript_id = _persistence(Path(directory))
-        repository = ClipProposalRepository(sessions)
-        service = MomentAnalysisService(sessions, repository)
-        policy = MomentAnalysisPolicy(automatic_count=1, automatic_duration_seconds=12, minimum_duration_seconds=10, maximum_duration_seconds=20)
-        assert service.analyze_completed("workspace-a", "map-a", source.id, policy)
-        with sessions.begin() as session:
-            row = session.get(__import__("app.database.models", fromlist=["FolderSourceFileRecord"]).FolderSourceFileRecord, source.id)
-            row.probe_json = "{}"
-        with pytest.raises(MomentAnalysisError, match="Technical media evidence"):
-            service.analyze_completed("workspace-a", "map-a", source.id, policy)
+        try:
+            repository = ClipProposalRepository(sessions)
+            service = MomentAnalysisService(sessions, repository)
+            policy = MomentAnalysisPolicy(automatic_count=1, automatic_duration_seconds=12, minimum_duration_seconds=10, maximum_duration_seconds=20)
+            assert service.analyze_completed("workspace-a", "map-a", source.id, policy)
+            with sessions.begin() as session:
+                row = session.get(__import__("app.database.models", fromlist=["FolderSourceFileRecord"]).FolderSourceFileRecord, source.id)
+                row.probe_json = "{}"
+            with pytest.raises(MomentAnalysisError, match="Technical media evidence"):
+                service.analyze_completed("workspace-a", "map-a", source.id, policy)
+        finally:
+            _dispose(sessions)

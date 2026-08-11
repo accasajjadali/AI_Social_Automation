@@ -1,7 +1,7 @@
 """Forward-only additive migration ledger for local schema checkpoints."""
 from __future__ import annotations
 from sqlalchemy import inspect, text
-CURRENT_SCHEMA_VERSION=5
+CURRENT_SCHEMA_VERSION=6
 class MigrationError(ValueError): pass
 def apply_migrations(engine):
     with engine.begin() as connection:
@@ -108,5 +108,17 @@ def apply_migrations(engine):
                     created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL
                 )"""))
                 connection.execute(text("CREATE INDEX IF NOT EXISTS ix_transcripts_identity ON transcripts (workspace_id,mapping_id,source_file_id,source_fingerprint)"))
+            if item == 6:
+                connection.execute(text("""CREATE TABLE IF NOT EXISTS clip_proposals (
+                    id VARCHAR(36) PRIMARY KEY NOT NULL, workspace_id VARCHAR(36) NOT NULL REFERENCES workspaces(id),
+                    mapping_id VARCHAR(36) NOT NULL REFERENCES folder_account_mappings(id), source_file_id VARCHAR(36) NOT NULL REFERENCES folder_source_files(id),
+                    run_id VARCHAR(36) REFERENCES folder_automation_runs(id), transcript_id VARCHAR(36) NOT NULL REFERENCES transcripts(id),
+                    source_fingerprint VARCHAR(128) NOT NULL, policy_version VARCHAR(64) NOT NULL, state VARCHAR(16) NOT NULL DEFAULT 'active',
+                    start_seconds FLOAT NOT NULL, end_seconds FLOAT NOT NULL, score FLOAT NOT NULL,
+                    score_components_json TEXT NOT NULL, reasons_json TEXT NOT NULL, transcript_excerpt TEXT NOT NULL,
+                    hook_candidate TEXT NOT NULL, warnings_json TEXT NOT NULL DEFAULT '[]', rank INTEGER NOT NULL,
+                    created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL
+                )"""))
+                connection.execute(text("CREATE INDEX IF NOT EXISTS ix_clip_proposals_identity ON clip_proposals (workspace_id,mapping_id,source_file_id,transcript_id,source_fingerprint,policy_version)"))
             connection.execute(text("INSERT INTO application_migrations(version,applied_at) VALUES (:version,CURRENT_TIMESTAMP)"),{"version":item})
         return CURRENT_SCHEMA_VERSION

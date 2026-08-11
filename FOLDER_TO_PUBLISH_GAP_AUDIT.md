@@ -301,6 +301,11 @@ actionable unavailable-engine state; restart/retry do not duplicate cues.
 
 **Type:** Coding. **Depends on:** FP-04.
 
+**Status:** Complete on `product/folder-to-publish`; deterministic offline
+analysis and mapping-scoped proposal persistence were added with focused
+coverage, compilation, and `git diff --check`. FP-06 is now the earliest
+incomplete coding task.
+
 - Use transcript/timing plus the existing editing-AI contracts to generate
   explainable ranked clip proposals; permit review before any render.
 - Include a deterministic heuristic baseline so offline workflow remains usable.

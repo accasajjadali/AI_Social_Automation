@@ -350,6 +350,12 @@ and failed renders leave no final partial output; restart/retry is idempotent.
 
 **Type:** Coding. **Depends on:** FP-04 and FP-07.
 
+**Status:** Complete on `product/folder-to-publish`; deterministic accessible
+SRT/VTT sidecars, workspace-scoped subtitle-artifact lifecycle persistence, and
+Windows-safe burn-in argument planning are covered by focused tests. FP-09 is
+the next eligible task; automatic transcript acquisition remains dependent on
+EXT-02.
+
 - Generate reviewed subtitle sidecars and, where selected, FFmpeg burn-in plans.
 - Preserve exact cue timings; validate readable outputs and accessibility labels.
 

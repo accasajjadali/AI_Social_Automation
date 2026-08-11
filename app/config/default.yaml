@@ -1,0 +1,41 @@
+application_name: social-media-automation
+database_url: sqlite:///data/social_automation.db
+content_root: content
+workspace_storage_root: content/workspaces
+data_root: data
+logs_root: logs
+session_file: data/local-session.json
+supported_platforms: [youtube, instagram, facebook, tiktok]
+supported_video_extensions: [.mp4, .mov, .mkv, .avi, .webm]
+default_lifecycle_folders: [READY, SCHEDULED, POSTED, FAILED, THUMBNAILS, CAPTIONS, METADATA]
+manifest_version: 1
+queue:
+  default_priority: normal
+  default_max_attempts: 3
+  polling_interval_seconds: 2
+  retry_base_delay_seconds: 30
+  retry_max_delay_seconds: 3600
+  stale_job_timeout_seconds: 900
+  worker_batch_size: 10
+scheduler:
+  scheduler_poll_interval_seconds: 30
+  scheduler_batch_size: 25
+  scheduler_stale_run_timeout_seconds: 900
+ai:
+  default_provider: mock
+  feature_provider_overrides: {}
+  temperature: 0.2
+  max_tokens: 1024
+youtube_oauth_callback_port: 8765
+credential_key_path: data/secrets/credential.key
+youtube_oauth_scopes:
+  - https://www.googleapis.com/auth/youtube.upload
+  - https://www.googleapis.com/auth/youtube.readonly
+youtube_upload_chunk_size: 8388608
+youtube_upload_max_attempts: 3
+youtube_upload_backoff_base_seconds: 5
+youtube_upload_backoff_max_seconds: 60
+youtube_default_privacy_status: private
+youtube_default_category_id: "22"
+youtube_upload_progress_step: 10
+youtube_upload_interrupted_after_minutes: 60

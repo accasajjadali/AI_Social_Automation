@@ -29,8 +29,9 @@ class WorkflowItem:
 class FolderWorkflowController:
     """One mapping at a time; repeated starts reuse one local active run."""
 
-    def __init__(self, routing, scanner, workspace_id: str, processor=None):
+    def __init__(self, routing, scanner, workspace_id: str, processor=None, slot_planner=None):
         self._routing, self._scanner, self._workspace_id, self._processor = routing, scanner, workspace_id, processor
+        self._slot_planner = slot_planner
 
     def mappings(self):
         return self._routing.list_mappings(self._workspace_id)
@@ -71,6 +72,22 @@ class FolderWorkflowController:
                 # Do not surface arbitrary tool/provider text.
                 raise FolderWorkflowError("Local processing could not be started. Review the video status and retry.") from error
         return run
+
+    def schedule_preview(self, mapping_id: str, *, count: int = 4):
+        if self._slot_planner is None:
+            raise FolderWorkflowError("Mapping schedule planning is unavailable.")
+        try:
+            return self._slot_planner.plan(mapping_id, count=count)
+        except Exception as error:
+            raise FolderWorkflowError("The mapping schedule could not be resolved.") from error
+
+    def schedule_notice(self, mapping_id: str) -> str:
+        if self._slot_planner is None:
+            return "Local scheduling is unavailable."
+        try:
+            return self._slot_planner.policy_for(mapping_id).reliability_label
+        except Exception:
+            return "The mapping schedule is unavailable."
 
     def pause(self, mapping_id: str):
         return self._routing.set_mapping_enabled(self._workspace_id, mapping_id, False)

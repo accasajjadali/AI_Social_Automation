@@ -423,6 +423,11 @@ occurs.
 
 **Type:** Coding. **Depends on:** FP-11.
 
+**Status:** Complete on `agent/fp-12-slot-planner`; deterministic mapping-scoped
+default/custom slot planning, timezone and DST behavior, exact account isolation,
+and truthful local-only/platform-native reliability labels are covered by 12
+focused tests. Compilation and `git diff --check` passed. FP-13 is next.
+
 - Implement a timezone-explicit planner for 09:00, 13:00, 17:00, and 19:00;
   define DST, conflicts, missed slots, editing, and one-output-per-slot rules.
 - Resolve schedule/timezone by mapping ID, so different accounts and folders

@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - agent/fp-15-meta-adapters
+  pull_request:
+    branches:
+      - product/folder-to-publish
 
 permissions:
   contents: read

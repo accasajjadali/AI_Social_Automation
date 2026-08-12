@@ -84,3 +84,20 @@ def test_main_window_uses_the_single_composed_local_runtime(tmp_path):
     window.close()
     application.processEvents()
     assert runtime.application.shutdown.state.is_complete
+
+
+def test_folder_mappings_share_the_connected_account_repository(tmp_path):
+    settings = local_settings(tmp_path)
+    workspace = create_workspace(settings)
+    services = ServiceContainer.build(settings)
+    connected = services.social_accounts.add(
+        workspace.id, None, "youtube", "connected-channel"
+    )
+
+    runtime = build_desktop_runtime(
+        settings_loader=lambda *_: settings, workspace_id=workspace.id
+    )
+
+    mapping_service = runtime.application.folder_mappings
+    assert mapping_service.accounts is runtime.services.social_accounts
+    assert [item.id for item in mapping_service.accounts_for_mapping()] == [connected.id]

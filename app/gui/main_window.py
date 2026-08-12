@@ -141,7 +141,7 @@ class MainWindow(QMainWindow):
             self.publishing_page = PublishingQueuePage(self.container.publishing)
             return self.publishing_page
         if name == "Schedules" and self.container and self.container.publishing_scheduler:
-            self.schedule_page = PublishingSchedulePage(self.container.publishing_scheduler)
+            self.schedule_page = PublishingSchedulePage(self.container.publishing_scheduler, self.container.folder_workflow)
             return self.schedule_page
         if name == "Operations" and self.container and self.container.operations:
             self.operations_page = OperationsPage(self.container.operations)

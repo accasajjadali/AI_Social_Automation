@@ -465,6 +465,12 @@ transport; deactivation is immediate, persistent, and idempotent.
 
 **Type:** Coding + EXT-03/EXT-07. **Depends on:** FP-13.
 
+**Offline-safe progress:** A fail-closed local integration maps typed YouTube
+native-schedule intents and reports adapter readiness without constructing a
+Google client, reading credentials, or enabling dispatch. The governed remote
+activation and live controlled-account acceptance remain pending FP-13 and
+EXT-03/EXT-07.
+
 - Adapt the existing legacy YouTube service through the current adapter/
   orchestrator contract, not a parallel publishing path.
 - Map privacy/native scheduled publish only after a governed test plan; persist

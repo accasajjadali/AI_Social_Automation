@@ -518,6 +518,14 @@ the UI and tested through deterministic fakes plus authorized pilot evidence.
 
 **Type:** Coding. **Depends on:** FP-14–FP-16.
 
+**Offline-safe progress:** Complete on `agent/fp-17-dispatch-observability`.
+A transport-neutral atomic journal records exact output/account/platform/attempt
+identity, immutable transitions, safe remote references, duplicate and callback
+handling, restart reconstruction, and explicit retry decisions. The operator
+recovery screen blocks automatic retry after ambiguous completion and explains
+which exact destination must be inspected. No platform transport, credential
+lookup, or activation behavior is enabled by this work.
+
 - Provide unified output-level status, safe remote IDs/URLs where permitted,
 attempt history, immutable audit transitions, safe retry choices, and an
 operator recovery screen.

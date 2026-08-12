@@ -1,0 +1,37 @@
+name: FP-18 Product Readiness
+
+on:
+  pull_request:
+    branches: [product/folder-to-publish]
+  workflow_dispatch:
+
+jobs:
+  release-verification:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install development dependencies
+        run: python -m pip install -e ".[dev]"
+      - name: Offline end-to-end acceptance
+        run: python -m pytest tests/test_folder_to_publish_release.py -q
+      - name: Full regression suite
+        run: python -m pytest -q
+      - name: Compilation
+        run: python -m compileall app tests
+      - name: Build wheel
+        run: python -m pip wheel . --no-deps -w dist-test
+      - name: Verify package excludes operational data
+        shell: pwsh
+        run: |
+          $wheel = Get-ChildItem dist-test\\*.whl | Select-Object -First 1
+          if (-not $wheel) { throw "Wheel was not created." }
+          python scripts/verify_release_wheel.py $wheel.FullName
+      - name: Diff check
+        shell: pwsh
+        run: git diff --check origin/product/folder-to-publish...HEAD

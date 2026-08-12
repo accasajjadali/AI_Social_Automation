@@ -541,6 +541,15 @@ what to inspect.
 
 **Type:** Coding/release. **Depends on:** FP-01 through FP-17, including FP-02A.
 
+**Offline-safe progress:** Complete on `agent/fp-18-product-readiness`.
+Version 0.3.0 includes a deterministic two-folder/two-account acceptance fixture
+that verifies mapping isolation, source immutability, derived-output lineage,
+durable dispatch reconstruction, and duplicate blocking without network access.
+The Windows release workflow runs focused and full regressions, compilation,
+wheel creation, operational-data exclusion, and diff validation. A machine-
+readable manifest and operator handoff document state every remaining external
+gate; live publishing is deliberately blocked pending those approvals.
+
 - Add a fully offline deterministic E2E fixture (folder → output → mocked
 platform record) and a separately gated live-pilot protocol.
 - Update operator docs, diagnostics/redaction, backup/recovery, Windows build

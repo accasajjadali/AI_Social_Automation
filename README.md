@@ -1,5 +1,20 @@
 # AI Media Studio / Social Media Automation Platform
 
+## Folder-to-Publish 0.3.0 status
+
+The multi-account local Folder-to-Publish pipeline is offline-ready: explicit
+folder/account mappings, scan and media eligibility, transcript and detector
+boundaries, clip/edit/render/subtitle lineage, editable metadata, local schedule
+planning, fail-closed platform adapters, and duplicate-safe dispatch recovery are
+implemented. The deterministic release fixture uses no network access.
+
+Live platform posting is **not enabled yet**. It remains blocked until the
+applicable Google, Meta, or TikTok OAuth/API/account approvals and controlled
+pilot are completed. Local schedules require the desktop to remain running.
+See [operator handoff](docs/folder-to-publish-operator-handoff.md) and the
+[release manifest](docs/folder-to-publish-release-manifest.json).
+
+
 This is a Windows-focused, local desktop application and local CLI for media
 library management, video editing, local publishing preparation, and durable
 queue records. It is not a cloud service and does not expose an HTTP API.
@@ -119,3 +134,5 @@ configuration, documentation, or command history.
 - [Stage 8 release handoff](docs/release-manifest.md)
 - [Version 0.2.0 release notes](RELEASE_NOTES_v0.2.0.md)
 - [Final project status](FINAL_PROJECT_STATUS.md)
+- [Folder-to-Publish operator handoff](docs/folder-to-publish-operator-handoff.md)
+- [Folder-to-Publish release manifest](docs/folder-to-publish-release-manifest.json)

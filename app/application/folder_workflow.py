@@ -73,6 +73,51 @@ class FolderWorkflowController:
                 raise FolderWorkflowError("Local processing could not be started. Review the video status and retry.") from error
         return run
 
+    def schedule_policy(self, mapping_id: str):
+        if self._slot_planner is None:
+            raise FolderWorkflowError("Mapping schedule planning is unavailable.")
+        try:
+            return self._slot_planner.policy_for(mapping_id)
+        except Exception as error:
+            raise FolderWorkflowError("The mapping schedule could not be resolved.") from error
+
+    def configure_schedule(
+        self,
+        mapping_id: str,
+        *,
+        timezone_name: str,
+        slots,
+        execution_mode: str = "local_desktop",
+        missed_slot_policy: str = "skip",
+    ):
+        """Persist a validated recurring policy on one exact folder/account mapping."""
+        from app.scheduler.folder_slots import MappingSchedulePolicy
+
+        mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
+        if mapping is None:
+            raise FolderWorkflowError("The selected folder mapping is unavailable.")
+        try:
+            policy = MappingSchedulePolicy(
+                timezone_name=timezone_name.strip(),
+                slots=tuple(slots),
+                execution_mode=execution_mode,
+                missed_slot_policy=missed_slot_policy,
+            )
+            configuration = dict(mapping.configuration)
+            configuration["schedule_policy"] = {
+                "timezone": policy.timezone_name,
+                "slots": list(policy.slots),
+                "execution_mode": policy.execution_mode.value,
+                "missed_slots": policy.missed_slot_policy,
+            }
+            return self._routing.update_mapping_configuration(
+                self._workspace_id, mapping_id, configuration
+            )
+        except Exception as error:
+            raise FolderWorkflowError(
+                "Schedule settings are invalid. Use a valid timezone and 24-hour HH:MM times."
+            ) from error
+
     def schedule_preview(self, mapping_id: str, *, count: int = 4):
         if self._slot_planner is None:
             raise FolderWorkflowError("Mapping schedule planning is unavailable.")

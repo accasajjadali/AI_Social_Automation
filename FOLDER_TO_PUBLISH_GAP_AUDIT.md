@@ -501,6 +501,13 @@ unsupported schedules are rejected rather than simulated as successful.
 
 **Type:** Coding + EXT-05/EXT-07. **Depends on:** FP-13.
 
+**Offline-safe progress:** A creator-info-driven TikTok integration validates
+stable account/creator identity, explicit privacy selection, interaction
+capabilities, media limits, music-use consent, and user confirmation. It
+declares Direct Post, draft upload, and native-scheduling capabilities while
+exposing no credential, SDK, HTTP, transfer, or submit surface. Controlled
+TikTok pilots remain pending EXT-05 and EXT-07.
+
 - Implement only the official approved product/API flow allowed for the account;
   preserve its current unconfigured boundary until then.
 

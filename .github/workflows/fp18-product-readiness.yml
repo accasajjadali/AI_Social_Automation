@@ -29,12 +29,9 @@ jobs:
       - name: Verify package excludes operational data
         shell: pwsh
         run: |
-          $wheel = Get-ChildItem dist-test\*.whl | Select-Object -First 1
+          $wheel = Get-ChildItem dist-test\\*.whl | Select-Object -First 1
           if (-not $wheel) { throw "Wheel was not created." }
-          python -m zipfile -l $wheel.FullName | Tee-Object -Variable listing
-          if ($listing -match '(social_automation\.db|\.env|credential|\.mp4|\.sqlite)') {
-            throw "Operational or credential-like content entered the package."
-          }
+          python scripts/verify_release_wheel.py $wheel.FullName
       - name: Diff check
         shell: pwsh
         run: git diff --check origin/product/folder-to-publish...HEAD

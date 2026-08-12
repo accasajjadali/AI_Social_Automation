@@ -65,7 +65,7 @@ class YouTubeTransportRequest:
     description: str
     privacy: str
     idempotency_key: str
-    content_format: str
+    content_format: str = "unverified"
 
 
 @dataclass(frozen=True)
@@ -166,10 +166,14 @@ class YouTubePublishingAdapter:
     """Adapter using a supplied transport; disabled unless explicitly enabled."""
     def __init__(self, *, credentials, credential_reference: Callable[[PublishingAccountReference], CredentialReference],
                  configuration: Callable[[PublicationSubmissionRequest], YouTubePublishConfiguration], transport: YouTubePublishingTransport | None = None,
-                 enabled: bool = False, now: Callable[[], datetime] | None = None, media_probe=None):
+                 enabled: bool = False, now: Callable[[], datetime] | None = None, media_probe=None,
+                 require_format_verification: bool = False):
         self.credentials, self.credential_reference, self.configuration = credentials, credential_reference, configuration
         self.transport, self.enabled, self.now = transport, enabled, now or (lambda: datetime.now(timezone.utc))
         self.media_probe = media_probe
+        if not isinstance(require_format_verification, bool):
+            raise ValueError("Format verification requirement must be boolean.")
+        self.require_format_verification = require_format_verification
         self._receipts: dict[str, PublicationSubmissionReceipt] = {}; self._results = {}; self._sessions = {}
 
     @property
@@ -191,15 +195,17 @@ class YouTubePublishingAdapter:
         try:
             configuration = self.configuration(request)
             if self.media_probe is None:
-                return AdapterValidationResult(False, "youtube_format_unverified", "YouTube format verification is unavailable.")
-            decision = classify_youtube_format(
-                self.media_probe.probe(path).metadata,
-                preference=configuration.format_preference,
-                active_content_id_claim=configuration.active_content_id_claim,
-            )
-            if decision.requires_review:
-                code = "youtube_content_id_review" if decision.content_id_warning else "youtube_format_review"
-                return AdapterValidationResult(False, code, decision.content_id_warning or decision.reason)
+                if self.require_format_verification:
+                    return AdapterValidationResult(False, "youtube_format_unverified", "YouTube format verification is unavailable.")
+            else:
+                decision = classify_youtube_format(
+                    self.media_probe.probe(path).metadata,
+                    preference=configuration.format_preference,
+                    active_content_id_claim=configuration.active_content_id_claim,
+                )
+                if decision.requires_review:
+                    code = "youtube_content_id_review" if decision.content_id_warning else "youtube_format_review"
+                    return AdapterValidationResult(False, code, decision.content_id_warning or decision.reason)
         except (TypeError, ValueError, OSError):
             return AdapterValidationResult(False, "youtube_metadata", "YouTube publication metadata is invalid.")
         except Exception:
@@ -228,18 +234,21 @@ class YouTubePublishingAdapter:
         try:
             actual_channel = self.transport.channel_id(credential)
             if actual_channel != config.channel_id: raise YouTubeAdapterError("channel_mismatch", "The authenticated channel does not match this connected account.")
-            decision = classify_youtube_format(
-                self.media_probe.probe(request.draft.media.local_path).metadata,
-                preference=config.format_preference,
-                active_content_id_claim=config.active_content_id_claim,
-            )
+            content_format = "unverified"
+            if self.media_probe is not None:
+                decision = classify_youtube_format(
+                    self.media_probe.probe(request.draft.media.local_path).metadata,
+                    preference=config.format_preference,
+                    active_content_id_claim=config.active_content_id_claim,
+                )
+                content_format = decision.selected_format.value
             session = self.transport.begin_resumable(YouTubeTransportRequest(
                 request.draft.media.local_path,
                 config.title.strip(),
                 config.description.strip(),
                 config.privacy,
                 request.attempt.attempt_id,
-                decision.selected_format.value,
+                content_format,
             ), credential)
             while True:
                 event = session.next_chunk()

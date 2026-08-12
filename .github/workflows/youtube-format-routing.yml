@@ -1,0 +1,26 @@
+name: YouTube Format Routing
+
+on:
+  pull_request:
+    branches: [product/folder-to-publish]
+  workflow_dispatch:
+
+jobs:
+  validation:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -e ".[dev]"
+      - name: YouTube format tests
+        run: python -m pytest tests/test_youtube_format.py -q
+      - name: Full regression
+        run: python -m pytest -q
+      - run: python -m compileall app tests
+      - shell: pwsh
+        run: git diff --check origin/product/folder-to-publish...HEAD

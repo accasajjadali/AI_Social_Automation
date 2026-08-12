@@ -154,6 +154,20 @@ class FolderRoutingRepository:
             session.flush()
             return self._mapping(record)
 
+    def update_mapping_configuration(self, workspace_id: str, mapping_id: str, configuration) -> FolderAccountMapping:
+        """Replace one mapping's secret-free configuration without changing its identity."""
+        with self.sessions.begin() as session:
+            record = self._mapping_record(session, workspace_id, mapping_id)
+            candidate = FolderAccountMapping(
+                record.id, record.workspace_id, record.source_folder_id, record.account_id,
+                record.platform, record.destination_identity, record.channel_profile_id,
+                configuration, record.enabled,
+            )
+            record.configuration_json = candidate.configuration_json()
+            record.updated_at = datetime.now(timezone.utc)
+            session.flush()
+            return self._mapping(record)
+
     def retire_mapping(self, workspace_id: str, mapping_id: str) -> FolderAccountMapping:
         with self.sessions.begin() as session:
             record = self._mapping_record(session, workspace_id, mapping_id)

@@ -484,6 +484,12 @@ idempotency, cancellation boundary, recovery, and schedule semantics.
 
 **Type:** Coding + EXT-04/EXT-07. **Depends on:** FP-13.
 
+**Offline-safe progress:** Separate Facebook Page and Instagram Professional
+account integrations declare exact destination and scheduling capabilities,
+enforce stable account/destination identity, and remain dispatch-disabled with
+no credential, SDK, HTTP, or upload surface. Controlled Meta pilots remain
+pending EXT-04 and EXT-07.
+
 - Implement separately configured, capability-declared official Graph adapters;
   enforce Page/Professional-account rules and platform-specific media/metadata
   validation.

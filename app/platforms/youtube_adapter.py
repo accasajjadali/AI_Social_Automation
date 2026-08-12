@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 from typing import Callable, Protocol
 
+from app.application.youtube_format import YouTubeFormatPreference, classify_youtube_format
 from app.domain.publishing import PublicationResult, PublicationStatus, PublishingAccountReference, PublishingPlatform
 from app.platforms.publishing_adapters import (
     AdapterValidationResult, PublicationSubmissionReceipt, PublicationSubmissionRequest,
@@ -45,12 +46,16 @@ class YouTubePublishConfiguration:
     title: str
     description: str = ""
     privacy: str = "private"
+    format_preference: YouTubeFormatPreference = YouTubeFormatPreference.AUTO
+    active_content_id_claim: bool = False
 
     def __post_init__(self):
         if not isinstance(self.channel_id, str) or not self.channel_id.strip(): raise ValueError("YouTube channel identity is required.")
         if not isinstance(self.title, str) or not self.title.strip() or len(self.title.strip()) > 100: raise ValueError("YouTube title must be 1 to 100 characters.")
         if not isinstance(self.description, str): raise ValueError("YouTube description must be text.")
         if self.privacy not in {"private", "unlisted", "public"}: raise ValueError("YouTube privacy must be private, unlisted, or public.")
+        object.__setattr__(self, "format_preference", YouTubeFormatPreference(self.format_preference))
+        if not isinstance(self.active_content_id_claim, bool): raise ValueError("Content ID claim state must be boolean.")
 
 
 @dataclass(frozen=True)
@@ -60,6 +65,7 @@ class YouTubeTransportRequest:
     description: str
     privacy: str
     idempotency_key: str
+    content_format: str = "unverified"
 
 
 @dataclass(frozen=True)
@@ -160,9 +166,14 @@ class YouTubePublishingAdapter:
     """Adapter using a supplied transport; disabled unless explicitly enabled."""
     def __init__(self, *, credentials, credential_reference: Callable[[PublishingAccountReference], CredentialReference],
                  configuration: Callable[[PublicationSubmissionRequest], YouTubePublishConfiguration], transport: YouTubePublishingTransport | None = None,
-                 enabled: bool = False, now: Callable[[], datetime] | None = None):
+                 enabled: bool = False, now: Callable[[], datetime] | None = None, media_probe=None,
+                 require_format_verification: bool = False):
         self.credentials, self.credential_reference, self.configuration = credentials, credential_reference, configuration
         self.transport, self.enabled, self.now = transport, enabled, now or (lambda: datetime.now(timezone.utc))
+        self.media_probe = media_probe
+        if not isinstance(require_format_verification, bool):
+            raise ValueError("Format verification requirement must be boolean.")
+        self.require_format_verification = require_format_verification
         self._receipts: dict[str, PublicationSubmissionReceipt] = {}; self._results = {}; self._sessions = {}
 
     @property
@@ -181,8 +192,24 @@ class YouTubePublishingAdapter:
         path = request.draft.media.local_path
         if not path.is_file(): return AdapterValidationResult(False, "media_unavailable", "The selected media file is unavailable.")
         if path.suffix.lower() not in {".mp4", ".mov", ".m4v"}: return AdapterValidationResult(False, "media_unsupported", "The selected media type is unsupported by YouTube.")
-        try: self.configuration(request)
-        except (TypeError, ValueError): return AdapterValidationResult(False, "youtube_metadata", "YouTube publication metadata is invalid.")
+        try:
+            configuration = self.configuration(request)
+            if self.media_probe is None:
+                if self.require_format_verification:
+                    return AdapterValidationResult(False, "youtube_format_unverified", "YouTube format verification is unavailable.")
+            else:
+                decision = classify_youtube_format(
+                    self.media_probe.probe(path).metadata,
+                    preference=configuration.format_preference,
+                    active_content_id_claim=configuration.active_content_id_claim,
+                )
+                if decision.requires_review:
+                    code = "youtube_content_id_review" if decision.content_id_warning else "youtube_format_review"
+                    return AdapterValidationResult(False, code, decision.content_id_warning or decision.reason)
+        except (TypeError, ValueError, OSError):
+            return AdapterValidationResult(False, "youtube_metadata", "YouTube publication metadata is invalid.")
+        except Exception:
+            return AdapterValidationResult(False, "youtube_format_unverified", "YouTube format verification is unavailable.")
         return AdapterValidationResult(True)
 
     def submit(self, request, credential):
@@ -207,7 +234,22 @@ class YouTubePublishingAdapter:
         try:
             actual_channel = self.transport.channel_id(credential)
             if actual_channel != config.channel_id: raise YouTubeAdapterError("channel_mismatch", "The authenticated channel does not match this connected account.")
-            session = self.transport.begin_resumable(YouTubeTransportRequest(request.draft.media.local_path, config.title.strip(), config.description.strip(), config.privacy, request.attempt.attempt_id), credential)
+            content_format = "unverified"
+            if self.media_probe is not None:
+                decision = classify_youtube_format(
+                    self.media_probe.probe(request.draft.media.local_path).metadata,
+                    preference=config.format_preference,
+                    active_content_id_claim=config.active_content_id_claim,
+                )
+                content_format = decision.selected_format.value
+            session = self.transport.begin_resumable(YouTubeTransportRequest(
+                request.draft.media.local_path,
+                config.title.strip(),
+                config.description.strip(),
+                config.privacy,
+                request.attempt.attempt_id,
+                content_format,
+            ), credential)
             while True:
                 event = session.next_chunk()
                 if isinstance(event, YouTubeCompletion):

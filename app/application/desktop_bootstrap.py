@@ -31,6 +31,7 @@ from app.storage.backup import LocalBackupService
 from app.storage.diagnostics import DiagnosticsService
 from app.application.operations import OperationsController
 from app.application.ai_engine import AiEngine
+from app.application.ollama_provider import OllamaAiProvider
 from app.application.services import ChannelProfileService
 from app.application.metadata_service import MetadataGenerationService
 from app.repositories.channel_profiles import ChannelProfileRepository
@@ -140,6 +141,11 @@ def build_desktop_runtime(
             feature_provider_overrides=settings.ai.feature_provider_overrides,
             default_temperature=settings.ai.temperature,
             default_max_tokens=settings.ai.max_tokens,
+            local_providers=(OllamaAiProvider(
+                model=settings.ai.ollama_model,
+                base_url=settings.ai.ollama_base_url,
+                timeout_seconds=settings.ai.ollama_timeout_seconds,
+            ),),
         )
         channel_profile_repository = ChannelProfileRepository(sessions)
         channel_profiles = ChannelProfileService(channel_profile_repository, workspace.id)

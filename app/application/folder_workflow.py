@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from uuid import uuid4
 
 from app.application.folder_routing import AutomationRunState, FolderAutomationRun, MappingFileState
+from app.application.video_vision_analysis import VideoVisionDraft
 
 
 class FolderWorkflowError(ValueError):
@@ -26,12 +27,20 @@ class WorkflowItem:
     safe_error: str | None = None
 
 
+@dataclass(frozen=True)
+class VideoReview:
+    draft: VideoVisionDraft
+    approved: bool = False
+
+
 class FolderWorkflowController:
     """One mapping at a time; repeated starts reuse one local active run."""
 
-    def __init__(self, routing, scanner, workspace_id: str, processor=None, slot_planner=None):
+    def __init__(self, routing, scanner, workspace_id: str, processor=None, slot_planner=None, vision_analysis=None):
         self._routing, self._scanner, self._workspace_id, self._processor = routing, scanner, workspace_id, processor
         self._slot_planner = slot_planner
+        self._vision_analysis = vision_analysis
+        self._reviews: dict[tuple[str, str], VideoReview] = {}
 
     def mappings(self):
         return self._routing.list_mappings(self._workspace_id)
@@ -57,6 +66,9 @@ class FolderWorkflowController:
             raise FolderWorkflowError("The selected video is unavailable for this mapping.")
         if not mapping.enabled:
             raise FolderWorkflowError("This folder mapping is paused.")
+        review = self._reviews.get((mapping_id, source_file_id))
+        if review is None or not review.approved:
+            raise FolderWorkflowError("Approve the reviewed video draft before continuing.")
         active = next((run for run in self._routing.list_runs(self._workspace_id, mapping_id) if run.state in {AutomationRunState.CREATED, AutomationRunState.RUNNING}), None)
         if active is not None:
             return active
@@ -72,6 +84,54 @@ class FolderWorkflowController:
                 # Do not surface arbitrary tool/provider text.
                 raise FolderWorkflowError("Local processing could not be started. Review the video status and retry.") from error
         return run
+
+    def analyze(self, mapping_id: str, source_file_id: str) -> VideoReview:
+        """Analyze only one selected source without changing media or workflow state."""
+        if self._vision_analysis is None:
+            raise FolderWorkflowError("Local video analysis is unavailable.")
+        mapping, source = self._selection(mapping_id, source_file_id)
+        try:
+            draft = self._vision_analysis.analyze(
+                source.source_path,
+                channel_context=f"{mapping.platform.value} channel {mapping.destination_identity}",
+            )
+        except Exception as error:
+            raise FolderWorkflowError("The selected video could not be analyzed locally. Confirm Ollama is running and retry.") from error
+        review = VideoReview(draft)
+        self._reviews[(mapping_id, source_file_id)] = review
+        return review
+
+    def review(self, mapping_id: str, source_file_id: str) -> VideoReview | None:
+        self._selection(mapping_id, source_file_id)
+        return self._reviews.get((mapping_id, source_file_id))
+
+    def update_review(self, mapping_id: str, source_file_id: str, values) -> VideoReview:
+        self._selection(mapping_id, source_file_id)
+        if (mapping_id, source_file_id) not in self._reviews:
+            raise FolderWorkflowError("Analyze the selected video before editing its review.")
+        try:
+            draft = VideoVisionDraft.from_mapping(values)
+        except Exception as error:
+            raise FolderWorkflowError("Complete every review field with valid tags and hashtags.") from error
+        review = VideoReview(draft, approved=False)
+        self._reviews[(mapping_id, source_file_id)] = review
+        return review
+
+    def approve(self, mapping_id: str, source_file_id: str, values) -> VideoReview:
+        review = self.update_review(mapping_id, source_file_id, values)
+        approved = VideoReview(review.draft, approved=True)
+        self._reviews[(mapping_id, source_file_id)] = approved
+        return approved
+
+    def _selection(self, mapping_id: str, source_file_id: str):
+        mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
+        source = next(
+            (item for item in self._routing.list_source_files(self._workspace_id, mapping_id) if item.id == source_file_id),
+            None,
+        )
+        if mapping is None or source is None:
+            raise FolderWorkflowError("The selected video is unavailable for this mapping.")
+        return mapping, source
 
     def schedule_policy(self, mapping_id: str):
         if self._slot_planner is None:

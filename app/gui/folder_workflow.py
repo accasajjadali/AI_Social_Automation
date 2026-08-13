@@ -1,6 +1,6 @@
 """Responsive, local-only workflow view for one explicit folder mapping."""
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
-from PySide6.QtWidgets import QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget
 
 
 class _Signals(QObject):
@@ -21,8 +21,8 @@ class FolderWorkflowPage(QWidget):
         layout = QVBoxLayout(self); layout.addWidget(QLabel("Folder-to-Publish Workflow"))
         self.mapping = QComboBox(); self.message = QLabel("Select an explicit account and folder mapping."); self.schedule_message = QLabel("Local scheduling is unavailable."); self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(("Video", "Eligibility", "Workflow state", "Safe status"))
-        controls = QHBoxLayout(); self.scan_button = QPushButton("Scan Folder"); self.analyze_button = QPushButton("Analyze Selected Video"); self.approve_button = QPushButton("Approve Draft"); self.render_button = QPushButton("Render Approved Video"); self.schedule_button = QPushButton("Schedule Rendered Video"); self.pilot_button = QPushButton("Prepare Private YouTube Pilot"); self.start_button = QPushButton("Continue Approved Workflow"); self.pause_button = QPushButton("Pause"); self.resume_button = QPushButton("Resume"); self.refresh_button = QPushButton("Refresh")
-        for button in (self.scan_button, self.analyze_button, self.approve_button, self.render_button, self.schedule_button, self.pilot_button, self.start_button, self.pause_button, self.resume_button, self.refresh_button): controls.addWidget(button)
+        controls = QHBoxLayout(); self.scan_button = QPushButton("Scan Folder"); self.analyze_button = QPushButton("Analyze Selected Video"); self.approve_button = QPushButton("Approve Draft"); self.render_button = QPushButton("Render Approved Video"); self.schedule_button = QPushButton("Schedule Rendered Video"); self.pilot_button = QPushButton("Prepare Private YouTube Pilot"); self.upload_pilot_button = QPushButton("Upload One Private Pilot"); self.start_button = QPushButton("Continue Approved Workflow"); self.pause_button = QPushButton("Pause"); self.resume_button = QPushButton("Resume"); self.refresh_button = QPushButton("Refresh")
+        for button in (self.scan_button, self.analyze_button, self.approve_button, self.render_button, self.schedule_button, self.pilot_button, self.upload_pilot_button, self.start_button, self.pause_button, self.resume_button, self.refresh_button): controls.addWidget(button)
         self.render_status = QLabel("Render: not started")
         self.scheduled_status = QLabel("Schedule: not assigned")
         self.pilot_status = QLabel("YouTube pilot: not prepared")
@@ -30,7 +30,7 @@ class FolderWorkflowPage(QWidget):
         review_form = QFormLayout()
         for label, widget in (("Summary", self.summary), ("Hook", self.hook), ("Title", self.title), ("Description", self.description), ("Tags (comma separated)", self.tags), ("Hashtags (comma separated)", self.hashtags), ("Edit guidance", self.edit_guidance)): review_form.addRow(label, widget)
         layout.addWidget(self.mapping); layout.addWidget(self.schedule_message); layout.addLayout(controls); layout.addWidget(self.table); layout.addLayout(review_form); layout.addWidget(self.render_status); layout.addWidget(self.scheduled_status); layout.addWidget(self.pilot_status); layout.addWidget(self.message)
-        self.mapping.currentIndexChanged.connect(self.refresh); self.table.itemSelectionChanged.connect(self.load_review); self.scan_button.clicked.connect(lambda: self._run(lambda: self.controller.scan(self._mapping_id()))); self.analyze_button.clicked.connect(self.analyze); self.approve_button.clicked.connect(self.approve); self.render_button.clicked.connect(self.render); self.schedule_button.clicked.connect(self.schedule_rendered); self.pilot_button.clicked.connect(self.prepare_pilot); self.start_button.clicked.connect(self.start); self.pause_button.clicked.connect(lambda: self._run(lambda: self.controller.pause(self._mapping_id()))); self.resume_button.clicked.connect(lambda: self._run(lambda: self.controller.resume(self._mapping_id()))); self.refresh_button.clicked.connect(self.reload_mappings); self.reload_mappings()
+        self.mapping.currentIndexChanged.connect(self.refresh); self.table.itemSelectionChanged.connect(self.load_review); self.scan_button.clicked.connect(lambda: self._run(lambda: self.controller.scan(self._mapping_id()))); self.analyze_button.clicked.connect(self.analyze); self.approve_button.clicked.connect(self.approve); self.render_button.clicked.connect(self.render); self.schedule_button.clicked.connect(self.schedule_rendered); self.pilot_button.clicked.connect(self.prepare_pilot); self.upload_pilot_button.clicked.connect(self.upload_private_pilot); self.start_button.clicked.connect(self.start); self.pause_button.clicked.connect(lambda: self._run(lambda: self.controller.pause(self._mapping_id()))); self.resume_button.clicked.connect(lambda: self._run(lambda: self.controller.resume(self._mapping_id()))); self.refresh_button.clicked.connect(self.reload_mappings); self.reload_mappings()
     def _mapping_id(self): return self.mapping.currentData()
     def reload_mappings(self):
         current=self._mapping_id(); self.mapping.blockSignals(True); self.mapping.clear()
@@ -80,6 +80,10 @@ class FolderWorkflowPage(QWidget):
             if pilot is None
             else f"YouTube pilot: {pilot.upload_status} — private — {pilot.title}"
         )
+        readiness = getattr(self.controller, "private_pilot_upload_readiness", None)
+        ready, reason = readiness(self._mapping_id(), source_id) if callable(readiness) and source_id else (False, "")
+        self.upload_pilot_button.setEnabled(bool(ready) and not self._active)
+        self.upload_pilot_button.setToolTip(reason)
     def analyze(self):
         source_id = self._source_id()
         if not source_id: self.message.setText("Select a video first."); return
@@ -139,6 +143,38 @@ class FolderWorkflowPage(QWidget):
             or "Private YouTube pilot prepared. No credential was read and no upload was started."
         )
         self.load_review()
+    def upload_private_pilot(self):
+        source_id = self._source_id()
+        if source_id is None:
+            self.message.setText("Select a video first.")
+            return
+        answer = QMessageBox.question(
+            self,
+            "Upload one private YouTube pilot?",
+            "This uploads exactly this selected video to the mapped YouTube channel as PRIVATE. "
+            "It will not upload any other video and will not retry automatically.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            self.message.setText("Private pilot upload cancelled.")
+            return
+        self._run(
+            lambda: self.controller.upload_private_pilot(
+                self._mapping_id(), source_id, confirmed=True
+            ),
+            self._upload_pilot_done,
+        )
+
+    def _upload_pilot_done(self, result, error):
+        self._active = False
+        self.scan_button.setEnabled(True)
+        self.message.setText(
+            error
+            or "One private YouTube pilot uploaded and verified. No other video was submitted."
+        )
+        self.load_review()
+
     def _run(self, action, callback=None, with_progress=False):
         if self._active: return
         self._active=True; self.scan_button.setEnabled(False); self.start_button.setEnabled(False); self.message.setText("Working locally…")

@@ -121,4 +121,6 @@ def test_bootstrap_connects_folder_vision_to_qwen_ollama(tmp_path):
     assert workflow._youtube_pilot.__class__.__name__ == "FolderYouTubePilotPreparationService"
     assert workflow._youtube_pilot.accounts is runtime.services.social_accounts
     assert workflow._youtube_pilot.uploads is runtime.services.youtube_uploads
+    assert workflow._private_pilot_upload.__class__.__name__ == "FolderPrivatePilotUploadService"
+    assert workflow._private_pilot_upload.transport.__class__.__name__ == "GoogleApiYouTubeTransport"
     assert runtime.application.publishing.orchestrator.allow_dispatch is False

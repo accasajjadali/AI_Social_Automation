@@ -119,7 +119,8 @@ class FolderPrivatePilotUploadService:
                 upload.upload_progress = 100
                 upload.bytes_uploaded = upload.file_size_bytes
                 upload.completed_at = self.now()
-                return self.uploads.save(upload)
+                self.uploads.save(upload)
+                return self.uploads.get_any(upload.id)
         except FolderPrivatePilotUploadError:
             upload.upload_status = "interrupted"
             upload.safe_error_message = (

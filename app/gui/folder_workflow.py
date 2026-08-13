@@ -5,12 +5,13 @@ from PySide6.QtWidgets import QComboBox, QFormLayout, QHBoxLayout, QLabel, QLine
 
 class _Signals(QObject):
     done = Signal(object, object)
+    progress = Signal(int)
 
 
 class _Worker(QRunnable):
-    def __init__(self, action): super().__init__(); self.action = action; self.signals = _Signals()
+    def __init__(self, action, with_progress=False): super().__init__(); self.action = action; self.with_progress = with_progress; self.signals = _Signals()
     def run(self):
-        try: self.signals.done.emit(self.action(), None)
+        try: self.signals.done.emit(self.action(self.signals.progress.emit) if self.with_progress else self.action(), None)
         except Exception: self.signals.done.emit(None, "The local workflow action could not be completed.")
 
 
@@ -20,13 +21,14 @@ class FolderWorkflowPage(QWidget):
         layout = QVBoxLayout(self); layout.addWidget(QLabel("Folder-to-Publish Workflow"))
         self.mapping = QComboBox(); self.message = QLabel("Select an explicit account and folder mapping."); self.schedule_message = QLabel("Local scheduling is unavailable."); self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(("Video", "Eligibility", "Workflow state", "Safe status"))
-        controls = QHBoxLayout(); self.scan_button = QPushButton("Scan Folder"); self.analyze_button = QPushButton("Analyze Selected Video"); self.approve_button = QPushButton("Approve Draft"); self.start_button = QPushButton("Continue Approved Workflow"); self.pause_button = QPushButton("Pause"); self.resume_button = QPushButton("Resume"); self.refresh_button = QPushButton("Refresh")
-        for button in (self.scan_button, self.analyze_button, self.approve_button, self.start_button, self.pause_button, self.resume_button, self.refresh_button): controls.addWidget(button)
+        controls = QHBoxLayout(); self.scan_button = QPushButton("Scan Folder"); self.analyze_button = QPushButton("Analyze Selected Video"); self.approve_button = QPushButton("Approve Draft"); self.render_button = QPushButton("Render Approved Video"); self.start_button = QPushButton("Continue Approved Workflow"); self.pause_button = QPushButton("Pause"); self.resume_button = QPushButton("Resume"); self.refresh_button = QPushButton("Refresh")
+        for button in (self.scan_button, self.analyze_button, self.approve_button, self.render_button, self.start_button, self.pause_button, self.resume_button, self.refresh_button): controls.addWidget(button)
+        self.render_status = QLabel("Render: not started")
         self.summary = QTextEdit(); self.hook = QLineEdit(); self.title = QLineEdit(); self.description = QTextEdit(); self.tags = QLineEdit(); self.hashtags = QLineEdit(); self.edit_guidance = QTextEdit()
         review_form = QFormLayout()
         for label, widget in (("Summary", self.summary), ("Hook", self.hook), ("Title", self.title), ("Description", self.description), ("Tags (comma separated)", self.tags), ("Hashtags (comma separated)", self.hashtags), ("Edit guidance", self.edit_guidance)): review_form.addRow(label, widget)
-        layout.addWidget(self.mapping); layout.addWidget(self.schedule_message); layout.addLayout(controls); layout.addWidget(self.table); layout.addLayout(review_form); layout.addWidget(self.message)
-        self.mapping.currentIndexChanged.connect(self.refresh); self.table.itemSelectionChanged.connect(self.load_review); self.scan_button.clicked.connect(lambda: self._run(lambda: self.controller.scan(self._mapping_id()))); self.analyze_button.clicked.connect(self.analyze); self.approve_button.clicked.connect(self.approve); self.start_button.clicked.connect(self.start); self.pause_button.clicked.connect(lambda: self._run(lambda: self.controller.pause(self._mapping_id()))); self.resume_button.clicked.connect(lambda: self._run(lambda: self.controller.resume(self._mapping_id()))); self.refresh_button.clicked.connect(self.reload_mappings); self.reload_mappings()
+        layout.addWidget(self.mapping); layout.addWidget(self.schedule_message); layout.addLayout(controls); layout.addWidget(self.table); layout.addLayout(review_form); layout.addWidget(self.render_status); layout.addWidget(self.message)
+        self.mapping.currentIndexChanged.connect(self.refresh); self.table.itemSelectionChanged.connect(self.load_review); self.scan_button.clicked.connect(lambda: self._run(lambda: self.controller.scan(self._mapping_id()))); self.analyze_button.clicked.connect(self.analyze); self.approve_button.clicked.connect(self.approve); self.render_button.clicked.connect(self.render); self.start_button.clicked.connect(self.start); self.pause_button.clicked.connect(lambda: self._run(lambda: self.controller.pause(self._mapping_id()))); self.resume_button.clicked.connect(lambda: self._run(lambda: self.controller.resume(self._mapping_id()))); self.refresh_button.clicked.connect(self.reload_mappings); self.reload_mappings()
     def _mapping_id(self): return self.mapping.currentData()
     def reload_mappings(self):
         current=self._mapping_id(); self.mapping.blockSignals(True); self.mapping.clear()
@@ -59,6 +61,9 @@ class FolderWorkflowPage(QWidget):
         draft = review.draft if review else None
         self.summary.setPlainText(draft.summary if draft else ""); self.hook.setText(draft.hook if draft else ""); self.title.setText(draft.title if draft else ""); self.description.setPlainText(draft.description if draft else ""); self.tags.setText(", ".join(draft.tags) if draft else ""); self.hashtags.setText(", ".join(draft.hashtags) if draft else ""); self.edit_guidance.setPlainText(draft.edit_guidance if draft else "")
         self.approve_button.setEnabled(review is not None and not self._active); self.start_button.setEnabled(bool(review and review.approved) and not self._active)
+        self.render_button.setEnabled(bool(review and review.approved) and not self._active)
+        status = self.controller.render_status(self._mapping_id(), source_id) if source_id else None
+        self.render_status.setText("Render: not started" if status is None else f"Render: {status.status} ({status.progress}%)" + (f" — {status.output_path}" if status.status == "completed" else ""))
     def analyze(self):
         source_id = self._source_id()
         if not source_id: self.message.setText("Select a video first."); return
@@ -73,10 +78,21 @@ class FolderWorkflowPage(QWidget):
         source_id=self._source_id()
         if source_id is None: self.message.setText("Select a video first."); return
         self._run(lambda: self.controller.start(self._mapping_id(), source_id))
-    def _run(self, action, callback=None):
+    def render(self):
+        source_id=self._source_id()
+        if source_id is None: self.message.setText("Select a video first."); return
+        self.render_status.setText("Render: starting (0%)")
+        self._run(lambda report: self.controller.render_approved(self._mapping_id(), source_id, progress=report), self._render_done, with_progress=True)
+    def _render_progress(self, value):
+        self.render_status.setText(f"Render: running ({value}%)")
+    def _render_done(self, result, error):
+        self._active=False; self.scan_button.setEnabled(True)
+        self.message.setText(error or "Approved video rendered locally. Nothing was scheduled, uploaded, or published.")
+        self.load_review()
+    def _run(self, action, callback=None, with_progress=False):
         if self._active: return
         self._active=True; self.scan_button.setEnabled(False); self.start_button.setEnabled(False); self.message.setText("Working locally…")
-        worker=_Worker(action); worker.signals.done.connect(callback or self._done); self._worker=worker; QThreadPool.globalInstance().start(worker)
+        worker=_Worker(action, with_progress); worker.signals.done.connect(callback or self._done); worker.signals.progress.connect(self._render_progress); self._worker=worker; QThreadPool.globalInstance().start(worker)
     def _analysis_done(self, result, error):
         self._active=False; self.scan_button.setEnabled(True)
         self.message.setText(error or "Local draft ready for editing and approval. The source video is unchanged.")

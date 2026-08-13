@@ -36,6 +36,16 @@ class _Controller:
         self.review_state = VideoReview(VideoVisionDraft.from_mapping(values), True)
         return self.review_state
 
+    def render_status(self, mapping_id, source_id):
+        return getattr(self, "render_state", None)
+
+    def render_approved(self, mapping_id, source_id, *, progress=None):
+        self.progress_values = []
+        if progress:
+            for value in (10, 90, 100): self.progress_values.append(value); progress(value)
+        self.render_state = SimpleNamespace(status="completed", progress=100, output_path="managed/render.mp4")
+        return self.render_state
+
 
 def test_review_fields_are_editable_and_explicit_approval_enables_continue():
     QApplication.instance() or QApplication([])
@@ -53,4 +63,20 @@ def test_review_fields_are_editable_and_explicit_approval_enables_continue():
     assert controller.approved_values["edit_guidance"] == "Edited guidance"
     assert page.start_button.isEnabled()
     assert "No rendering, scheduling, uploading, or publishing" in page.message.text()
+    page.close()
+
+
+def test_render_approved_video_shows_progress_result_and_no_remote_action():
+    QApplication.instance() or QApplication([])
+    controller = _Controller(); controller.review_state = VideoReview(controller.review_state.draft, True)
+    page = FolderWorkflowPage(controller); page.table.selectRow(0); page.load_review()
+    assert page.render_button.isEnabled()
+    def run_now(action, callback=None, with_progress=False):
+        result = action(page._render_progress) if with_progress else action()
+        (callback or page._done)(result, None)
+    page._run = run_now
+    page.render(); QApplication.processEvents()
+    assert "completed (100%)" in page.render_status.text()
+    assert controller.progress_values == [10, 90, 100]
+    assert "Nothing was scheduled, uploaded, or published" in page.message.text()
     page.close()

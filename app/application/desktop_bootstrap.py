@@ -41,6 +41,10 @@ from app.repositories.approved_review_renders import ApprovedReviewRenderReposit
 from app.application.approved_review_renderer import ApprovedReviewRenderService
 from app.application.approved_render_scheduling import ApprovedRenderSchedulingService
 from app.application.folder_youtube_pilot import FolderYouTubePilotPreparationService
+from app.application.folder_private_pilot_upload import (
+    FolderPrivatePilotUploadService,
+    build_google_private_pilot_transport,
+)
 from app.application.folder_mappings import FolderMappingsService
 from app.application.folder_scanner import FolderScanService
 from app.application.folder_workflow import FolderWorkflowController
@@ -185,6 +189,15 @@ def build_desktop_runtime(
             uploads=services.youtube_uploads,
             settings=settings,
         )
+        private_pilot_upload = FolderPrivatePilotUploadService(
+            workspace_id=workspace.id,
+            preparation=youtube_pilot,
+            accounts=services.social_accounts,
+            connections=connection_repository,
+            credentials=credential_provider,
+            uploads=services.youtube_uploads,
+            transport=build_google_private_pilot_transport(),
+        )
         folder_workflow = FolderWorkflowController(
             routing_repository,
             folder_mappings.scanner,
@@ -195,6 +208,7 @@ def build_desktop_runtime(
             approved_renderer=approved_renderer,
             render_scheduler=render_scheduler,
             youtube_pilot=youtube_pilot,
+            private_pilot_upload=private_pilot_upload,
         )
         database_path = Path(settings.database_url.removeprefix("sqlite:///"))
         operations = OperationsController(

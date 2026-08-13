@@ -6,6 +6,7 @@ from app.database.models import SocialAccount, User, Workspace
 from app.database.session import create_database, create_session_factory
 from app.domain.publishing import PublishingPlatform
 from app.repositories.folder_routing import FolderRoutingRepository
+from app.repositories.folder_video_reviews import FolderVideoReviewRepository
 
 
 _DRAFT = {
@@ -40,7 +41,8 @@ def _controller(tmp_path, *, vision=None):
         repo.create_mapping(FolderAccountMapping(identifier, "workspace", f"folder-{identifier}", account, PublishingPlatform.YOUTUBE, identity))
     repo.get_or_create_source_file(MappingSourceFile("source-a", "workspace", "map-a", "fingerprint", str(tmp_path / "a.mp4")))
     repo.get_or_create_source_file(MappingSourceFile("source-b", "workspace", "map-b", "fingerprint", str(tmp_path / "b.mp4")))
-    return FolderWorkflowController(repo, scanner, "workspace", vision_analysis=vision), repo, scanner
+    return FolderWorkflowController(repo, scanner, "workspace", vision_analysis=vision,
+        reviews=FolderVideoReviewRepository(sessions)), repo, scanner
 
 
 def _approve(controller, mapping_id="map-a", source_id="source-a"):

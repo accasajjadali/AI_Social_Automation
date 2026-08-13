@@ -18,6 +18,15 @@ SAFE_OPERATIONS = frozenset({"transcode_h264", "scale_fit_1080p", "remove_audio"
 class ApprovedReviewRenderError(ValueError): pass
 
 
+def _sha256_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
+    """Hash large rendered outputs without loading the complete video into memory."""
+    digest = sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(chunk_size), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 @dataclass(frozen=True)
 class ApprovedReviewRenderPlan:
     id: str
@@ -81,7 +90,7 @@ class ApprovedReviewRenderService:
                 raise ApprovedReviewRenderError("FFmpeg did not create a valid local output.")
             self.repository.progress(record.id, 90); progress and progress(90)
             os.replace(temporary, destination)
-            digest = sha256(destination.read_bytes()).hexdigest()
+            digest = _sha256_file(destination)
             output = DerivedFolderOutput(plan.id, workspace_id, mapping_id, source_file_id, str(destination), digest, "rendered")
             if not any(item.id == plan.id for item in self.routing.list_outputs(workspace_id, mapping_id)):
                 self.routing.create_output(output)

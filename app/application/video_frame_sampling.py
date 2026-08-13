@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import json
 from dataclasses import dataclass
 from pathlib import Path
 import subprocess
@@ -20,10 +21,10 @@ class SampledVideoFrame:
 
 
 class VideoFrameSampler:
-    def __init__(self, ffmpeg: str = "ffmpeg", *, runner=subprocess.run, timeout_seconds: float = 30.0) -> None:
-        if not isinstance(ffmpeg, str) or not ffmpeg.strip() or timeout_seconds <= 0:
-            raise ValueError("FFmpeg and a positive timeout are required.")
-        self._ffmpeg, self._runner, self._timeout = ffmpeg, runner, timeout_seconds
+    def __init__(self, ffmpeg: str = "ffmpeg", ffprobe: str = "ffprobe", *, runner=subprocess.run, timeout_seconds: float = 30.0) -> None:
+        if not all(isinstance(value, str) and value.strip() for value in (ffmpeg, ffprobe)) or timeout_seconds <= 0:
+            raise ValueError("FFmpeg, FFprobe, and a positive timeout are required.")
+        self._ffmpeg, self._ffprobe, self._runner, self._timeout = ffmpeg, ffprobe, runner, timeout_seconds
 
     def sample(self, source_path: str | Path, *, count: int = 6) -> tuple[SampledVideoFrame, ...]:
         source = Path(source_path).resolve()
@@ -34,15 +35,22 @@ class VideoFrameSampler:
         ratios = tuple((index + 1) / (count + 1) for index in range(count))
         results: list[SampledVideoFrame] = []
         try:
+            probe = self._runner(
+                (self._ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "json", str(source)),
+                shell=False, capture_output=True, text=True, timeout=self._timeout, check=False,
+            )
+            duration = float(json.loads(probe.stdout)["format"]["duration"]) if probe.returncode == 0 else 0.0
+            if duration <= 0:
+                raise VideoFrameSamplingError("The source video duration is unavailable.")
             with tempfile.TemporaryDirectory(prefix="ai-media-frames-") as directory:
                 root = Path(directory)
                 for sequence, ratio in enumerate(ratios, 1):
                     destination = root / f"frame-{sequence:02d}.jpg"
-                    # -ss uses a percentage position without requiring a separate probe;
+                    # Representative timestamps exclude exact first/last frames;
                     # -frames:v 1 and scale bound memory and request size.
                     arguments = (
                         self._ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin",
-                        "-ss", f"{ratio * 100:.3f}%", "-i", str(source),
+                        "-ss", f"{duration * ratio:.3f}", "-i", str(source),
                         "-frames:v", "1", "-vf",
                         "scale='min(960,iw)':-2", "-q:v", "3", "-y", str(destination),
                     )

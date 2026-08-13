@@ -58,6 +58,13 @@ class _Controller:
         )
         return self.schedule_state
 
+    def youtube_pilot_status(self, mapping_id, source_id):
+        return getattr(self, "pilot_state", None)
+
+    def prepare_youtube_pilot(self, mapping_id, source_id):
+        self.pilot_state = SimpleNamespace(upload_status="pending", title="Private pilot title")
+        return self.pilot_state
+
 
 def test_review_fields_are_editable_and_explicit_approval_enables_continue():
     QApplication.instance() or QApplication([])
@@ -118,4 +125,36 @@ def test_completed_render_can_be_assigned_to_local_schedule_once():
     assert "2026-01-01T13:00:00+00:00" in page.scheduled_status.text()
     assert not page.schedule_button.isEnabled()
     assert "Nothing was uploaded or published" in page.message.text()
+    page.close()
+
+
+def test_local_schedule_can_prepare_one_private_youtube_pilot_without_upload():
+    QApplication.instance() or QApplication([])
+    controller = _Controller()
+    controller.review_state = VideoReview(controller.review_state.draft, True)
+    controller.render_state = SimpleNamespace(
+        status="completed", progress=100, output_path="managed/render.mp4"
+    )
+    controller.schedule_state = SimpleNamespace(
+        id="schedule",
+        due_at=datetime(2026, 1, 1, 13, tzinfo=UTC),
+        state="pending",
+    )
+    page = FolderWorkflowPage(controller)
+    page.table.selectRow(0)
+    page.load_review()
+    assert page.youtube_pilot_button.isEnabled()
+
+    def run_now(action, callback=None, with_progress=False):
+        result = action(page._render_progress) if with_progress else action()
+        (callback or page._done)(result, None)
+
+    page._run = run_now
+    page.prepare_youtube_pilot()
+    QApplication.processEvents()
+
+    assert "pending" in page.youtube_pilot_status.text().lower()
+    assert "Private pilot title" in page.youtube_pilot_status.text()
+    assert not page.youtube_pilot_button.isEnabled()
+    assert "No credential was read and no upload was started" in page.message.text()
     page.close()

@@ -234,6 +234,23 @@ class FolderVideoReviewRecord(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 
+
+class ApprovedReviewRenderRecord(Base):
+    __tablename__ = "approved_review_renders"
+    __table_args__ = (UniqueConstraint("workspace_id", "mapping_id", "source_file_id", "id", name="uq_approved_review_render_identity"),)
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(String(36), ForeignKey("workspaces.id"), index=True)
+    mapping_id: Mapped[str] = mapped_column(String(36), ForeignKey("folder_account_mappings.id"), index=True)
+    source_file_id: Mapped[str] = mapped_column(String(36), ForeignKey("folder_source_files.id"), index=True)
+    source_fingerprint: Mapped[str] = mapped_column(String(128), index=True)
+    review_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    plan_json: Mapped[str] = mapped_column(Text)
+    output_path: Mapped[str] = mapped_column(Text); output_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), index=True); progress: Mapped[int] = mapped_column(Integer, default=0)
+    safe_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
+
 class TranscriptRecord(Base):
     __tablename__="transcripts"
     id: Mapped[str]=mapped_column(String(36),primary_key=True); workspace_id: Mapped[str]=mapped_column(String(36),ForeignKey("workspaces.id"),index=True); mapping_id: Mapped[str]=mapped_column(String(36),ForeignKey("folder_account_mappings.id"),index=True); source_file_id: Mapped[str]=mapped_column(String(36),ForeignKey("folder_source_files.id"),index=True); run_id: Mapped[str|None]=mapped_column(String(36),ForeignKey("folder_automation_runs.id"),nullable=True); source_fingerprint: Mapped[str]=mapped_column(String(128),index=True); state: Mapped[str]=mapped_column(String(16),index=True); provider_id: Mapped[str]=mapped_column(String(80)); language: Mapped[str]=mapped_column(String(32)); text: Mapped[str]=mapped_column(Text,default=""); segments_json: Mapped[str]=mapped_column(Text,default="[]"); safe_error_code: Mapped[str|None]=mapped_column(String(64),nullable=True); created_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc)); updated_at: Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),onupdate=lambda:datetime.now(timezone.utc))

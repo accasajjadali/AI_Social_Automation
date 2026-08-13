@@ -114,3 +114,5 @@ def test_bootstrap_connects_folder_vision_to_qwen_ollama(tmp_path):
     assert provider.provider_id == "ollama"
     assert "qwen2.5vl:3b" in provider.display_name
     assert workflow._reviews.__class__.__name__ == "FolderVideoReviewRepository"
+    assert workflow._approved_renderer.__class__.__name__ == "ApprovedReviewRenderService"
+    assert runtime.application.publishing.orchestrator.allow_dispatch is False

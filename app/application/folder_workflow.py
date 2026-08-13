@@ -40,11 +40,12 @@ class VideoReview:
 class FolderWorkflowController:
     """One mapping at a time; repeated starts reuse one local active run."""
 
-    def __init__(self, routing, scanner, workspace_id: str, processor=None, slot_planner=None, vision_analysis=None, reviews=None):
+    def __init__(self, routing, scanner, workspace_id: str, processor=None, slot_planner=None, vision_analysis=None, reviews=None, approved_renderer=None):
         self._routing, self._scanner, self._workspace_id, self._processor = routing, scanner, workspace_id, processor
         self._slot_planner = slot_planner
         self._vision_analysis = vision_analysis
         self._reviews = reviews
+        self._approved_renderer = approved_renderer
 
     def mappings(self):
         return self._routing.list_mappings(self._workspace_id)
@@ -140,6 +141,19 @@ class FolderWorkflowController:
             return self._review(self._reviews.approve(self._workspace_id, mapping_id, source_file_id, draft))
         except Exception as error:
             raise FolderWorkflowError("The video review could not be approved.") from error
+
+    def render_approved(self, mapping_id: str, source_file_id: str, *, progress=None):
+        self._selection(mapping_id, source_file_id)
+        if self._approved_renderer is None:
+            raise FolderWorkflowError("Approved local rendering is unavailable.")
+        try:
+            return self._approved_renderer.render(self._workspace_id, mapping_id, source_file_id, progress=progress)
+        except Exception as error:
+            raise FolderWorkflowError("Approved video rendering did not complete safely.") from error
+
+    def render_status(self, mapping_id: str, source_file_id: str):
+        self._selection(mapping_id, source_file_id)
+        return None if self._approved_renderer is None else self._approved_renderer.status(self._workspace_id, mapping_id, source_file_id)
 
     @staticmethod
     def _review(stored):

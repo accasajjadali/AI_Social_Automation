@@ -1,7 +1,7 @@
 """Forward-only additive migration ledger for local schema checkpoints."""
 from __future__ import annotations
 from sqlalchemy import inspect, text
-CURRENT_SCHEMA_VERSION=9
+CURRENT_SCHEMA_VERSION=10
 class MigrationError(ValueError): pass
 def apply_migrations(engine):
     with engine.begin() as connection:
@@ -141,5 +141,19 @@ def apply_migrations(engine):
                     CONSTRAINT uq_folder_video_review_identity UNIQUE (workspace_id, mapping_id, source_file_id)
                 )"""))
                 connection.execute(text("CREATE INDEX IF NOT EXISTS ix_folder_video_reviews_identity ON folder_video_reviews (workspace_id,mapping_id,source_file_id,source_fingerprint)"))
+            if item == 10:
+                connection.execute(text("""CREATE TABLE IF NOT EXISTS approved_review_renders (
+                    id VARCHAR(64) PRIMARY KEY NOT NULL,
+                    workspace_id VARCHAR(36) NOT NULL REFERENCES workspaces(id),
+                    mapping_id VARCHAR(36) NOT NULL REFERENCES folder_account_mappings(id),
+                    source_file_id VARCHAR(36) NOT NULL REFERENCES folder_source_files(id),
+                    source_fingerprint VARCHAR(128) NOT NULL,
+                    review_updated_at DATETIME NOT NULL, plan_json TEXT NOT NULL,
+                    output_path TEXT NOT NULL, output_hash VARCHAR(128),
+                    status VARCHAR(16) NOT NULL, progress INTEGER NOT NULL DEFAULT 0,
+                    safe_error_code VARCHAR(64), created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL,
+                    CONSTRAINT uq_approved_review_render_identity UNIQUE (workspace_id,mapping_id,source_file_id,id)
+                )"""))
+                connection.execute(text("CREATE INDEX IF NOT EXISTS ix_approved_review_renders_scope ON approved_review_renders (workspace_id,mapping_id,source_file_id,source_fingerprint,status)"))
             connection.execute(text("INSERT INTO application_migrations(version,applied_at) VALUES (:version,CURRENT_TIMESTAMP)"),{"version":item})
         return CURRENT_SCHEMA_VERSION

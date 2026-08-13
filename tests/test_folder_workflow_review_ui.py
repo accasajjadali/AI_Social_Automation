@@ -153,8 +153,8 @@ def test_local_schedule_can_prepare_one_private_youtube_pilot_without_upload():
     page.prepare_pilot()
     QApplication.processEvents()
 
-    assert "pending" in page.youtube_pilot_status.text().lower()
-    assert "Private pilot title" in page.youtube_pilot_status.text()
+    assert "pending" in page.pilot_status.text().lower()
+    assert "Private pilot title" in page.pilot_status.text()
     assert not page.pilot_button.isEnabled()
     assert "No credential was read and no upload was started" in page.message.text()
     page.close()

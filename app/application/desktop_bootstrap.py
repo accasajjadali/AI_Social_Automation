@@ -40,6 +40,7 @@ from app.repositories.folder_video_reviews import FolderVideoReviewRepository
 from app.repositories.approved_review_renders import ApprovedReviewRenderRepository
 from app.application.approved_review_renderer import ApprovedReviewRenderService
 from app.application.approved_render_scheduling import ApprovedRenderSchedulingService
+from app.application.folder_youtube_pilot import FolderYouTubePilotPreparationService
 from app.application.folder_mappings import FolderMappingsService
 from app.application.folder_scanner import FolderScanService
 from app.application.folder_workflow import FolderWorkflowController
@@ -173,6 +174,17 @@ def build_desktop_runtime(
             renderer=approved_renderer,
             planner=slot_planner,
             scheduler=scheduler,
+        )
+        youtube_pilot = FolderYouTubePilotPreparationService(
+            workspace_id=workspace.id,
+            routing=routing_repository,
+            reviews=review_repository,
+            renderer=approved_renderer,
+            render_scheduler=render_scheduler,
+            youtube_pilot=youtube_pilot,
+            accounts=services.social_accounts,
+            uploads=services.youtube_uploads,
+            settings=settings,
         )
         folder_workflow = FolderWorkflowController(
             routing_repository,

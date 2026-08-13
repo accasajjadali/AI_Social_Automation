@@ -10,6 +10,8 @@ class YouTubeUploadRepository:
   with self.sessions() as s:return s.query(YouTubeUpload).filter_by(workspace_id=w,id=id).one_or_none()
  def get_any(self,id):
   with self.sessions() as s:return s.get(YouTubeUpload,id)
+ def find_schedule_identity(self,w,schedule_id):
+  with self.sessions() as s:return s.query(YouTubeUpload).filter_by(workspace_id=w,schedule_id=schedule_id).one_or_none()
  def list(self,w,account=None,status=None,limit=100):
   with self.sessions() as s:
    q=s.query(YouTubeUpload).filter_by(workspace_id=w)

@@ -118,4 +118,7 @@ def test_bootstrap_connects_folder_vision_to_qwen_ollama(tmp_path):
     assert workflow._render_scheduler.__class__.__name__ == "ApprovedRenderSchedulingService"
     assert workflow._render_scheduler.scheduler.__class__.__name__ == "PublishingSchedulerService"
     assert workflow._render_scheduler.scheduler.preflight(None) is False
+    assert workflow._youtube_pilot.__class__.__name__ == "FolderYouTubePilotPreparationService"
+    assert workflow._youtube_pilot.accounts is runtime.services.social_accounts
+    assert workflow._youtube_pilot.uploads is runtime.services.youtube_uploads
     assert runtime.application.publishing.orchestrator.allow_dispatch is False

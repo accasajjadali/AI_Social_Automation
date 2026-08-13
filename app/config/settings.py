@@ -77,3 +77,6 @@ class AiSettings(BaseModel):
     feature_provider_overrides: dict[str, str] = Field(default_factory=dict)
     temperature: float = Field(default=0.2, ge=0, le=2)
     max_tokens: int = Field(default=1024, ge=1)
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen2.5vl:3b"
+    ollama_timeout_seconds: float = Field(default=120, gt=0, le=600)

@@ -22,10 +22,13 @@ scheduler:
   scheduler_batch_size: 25
   scheduler_stale_run_timeout_seconds: 900
 ai:
-  default_provider: mock
+  default_provider: ollama
   feature_provider_overrides: {}
   temperature: 0.2
   max_tokens: 1024
+  ollama_base_url: http://127.0.0.1:11434
+  ollama_model: qwen2.5vl:3b
+  ollama_timeout_seconds: 120
 youtube_oauth_callback_port: 8765
 credential_key_path: data/secrets/credential.key
 youtube_oauth_scopes:

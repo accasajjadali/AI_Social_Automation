@@ -65,6 +65,7 @@ class AiRequest:
     temperature: float = 0.2
     max_tokens: int = 1024
     require_json: bool = False
+    images: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -172,11 +173,13 @@ class AiEngine:
         feature_provider_overrides: Mapping[str, str] | None = None,
         default_temperature: float = 0.2,
         default_max_tokens: int = 1024,
+        local_providers: tuple[AiProvider, ...] = (),
     ) -> "AiEngine":
-        providers: list[AiProvider] = [MockAiProvider()]
+        providers: list[AiProvider] = [MockAiProvider(), *local_providers]
+        registered = {provider.status.provider_id for provider in providers}
         providers.extend(
             DisabledAiProvider(AiProviderStatus(provider_id, display_name, capabilities, False, False, "disabled"))
-            for provider_id, display_name, capabilities in _PLACEHOLDERS
+            for provider_id, display_name, capabilities in _PLACEHOLDERS if provider_id not in registered
         )
         return cls(tuple(providers), default_provider_id=default_provider_id,
                    feature_provider_overrides=feature_provider_overrides,
@@ -203,6 +206,7 @@ class AiEngine:
     def generate(
         self, feature: str, prompt: str, *, temperature: float | None = None,
         max_tokens: int | None = None, require_json: bool = False,
+        images: tuple[str, ...] = (),
     ) -> AiResponse:
         feature = self._validate_feature(feature)
         if not isinstance(prompt, str) or not prompt.strip():
@@ -214,8 +218,12 @@ class AiEngine:
             )
         if require_json and not selected.capabilities.structured_json:
             raise AiProviderUnavailableError(f"{selected.display_name} does not support structured JSON output.")
+        if not isinstance(images, tuple) or any(not isinstance(image, str) or not image for image in images):
+            raise AiRequestValidationError("AI images must be non-empty base64 strings.")
+        if images and not selected.capabilities.vision:
+            raise AiProviderUnavailableError(f"{selected.display_name} does not support vision input.")
         request = AiRequest(feature, prompt, self._validate_temperature(temperature if temperature is not None else self._default_temperature),
-                            self._validate_max_tokens(max_tokens if max_tokens is not None else self._default_max_tokens), require_json)
+                            self._validate_max_tokens(max_tokens if max_tokens is not None else self._default_max_tokens), require_json, images)
         return self._providers[selected.provider_id].complete(request)
 
     def set_default_provider(self, provider_id: str | None) -> None:

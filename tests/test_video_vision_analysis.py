@@ -1,0 +1,75 @@
+import base64
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from app.application.video_frame_sampling import VideoFrameSampler, VideoFrameSamplingError
+from app.application.video_vision_analysis import VideoVisionAnalysisService, VideoVisionDraft
+
+
+def test_frame_sampler_uses_bounded_argument_lists_and_removes_temporaries(tmp_path):
+    source = tmp_path / "source video.mp4"
+    source.write_bytes(b"source")
+    calls = []
+
+    def runner(arguments, **kwargs):
+        calls.append((arguments, kwargs))
+        if arguments[0] == "ffprobe":
+            return SimpleNamespace(returncode=0, stdout=json.dumps({"format": {"duration": "70"}}))
+        Path(arguments[-1]).write_bytes(b"jpeg")
+        return SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
+
+    frames = VideoFrameSampler(runner=runner).sample(source, count=3)
+
+    assert len(frames) == 3
+    assert all(base64.b64decode(frame.jpeg_base64) == b"jpeg" for frame in frames)
+    assert calls[0][0][:3] == ("ffprobe", "-v", "error")
+    assert [call[0][call[0].index("-ss") + 1] for call in calls[1:]] == ["17.500", "35.000", "52.500"]
+    assert all(call[1]["shell"] is False and call[1]["timeout"] == 30 for call in calls)
+    assert not any(path.name.startswith("ai-media-frames-") for path in tmp_path.iterdir())
+
+
+def test_frame_sampler_rejects_unavailable_source(tmp_path):
+    with pytest.raises(VideoFrameSamplingError, match="unavailable"):
+        VideoFrameSampler().sample(tmp_path / "missing.mp4")
+
+
+class _Sampler:
+    def sample(self, source_path, count):
+        assert source_path == "video.mp4"
+        assert count == 3
+        return tuple(SimpleNamespace(jpeg_base64=f"frame-{index}") for index in range(3))
+
+
+class _Engine:
+    def generate(self, feature, prompt, **kwargs):
+        assert feature == "video_vision_metadata"
+        assert "do not invent" in prompt
+        assert kwargs["images"] == ("frame-0", "frame-1", "frame-2")
+        assert kwargs["require_json"] is True
+        return SimpleNamespace(structured_data={
+            "summary": "Hands assemble a lion from leaves.",
+            "hook": "Watch loose leaves become a lion.",
+            "title": "A Lion Made From Leaves",
+            "description": "A nature-art transformation assembled piece by piece.",
+            "tags": ["nature art", "leaf art", "lion art", "creative process", "shorts"],
+            "hashtags": ["#NatureArt", "#LeafArt", "#Shorts"],
+            "edit_guidance": "Open with the finished eye detail, then show the build.",
+        })
+
+
+def test_vision_analysis_returns_reviewable_metadata_without_mutating_source():
+    draft = VideoVisionAnalysisService(_Engine(), _Sampler()).analyze(
+        "video.mp4", channel_context="Nature Reveal YouTube", count=3
+    )
+    assert draft.title == "A Lion Made From Leaves"
+    assert draft.hook.startswith("Watch")
+    assert draft.tags[-1] == "shorts"
+    assert draft.hashtags == ("#NatureArt", "#LeafArt", "#Shorts")
+
+
+def test_vision_draft_rejects_unbounded_or_incomplete_metadata():
+    with pytest.raises(ValueError):
+        VideoVisionDraft.from_mapping({"title": "Only a title"})

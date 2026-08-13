@@ -113,3 +113,4 @@ def test_bootstrap_connects_folder_vision_to_qwen_ollama(tmp_path):
     provider = runtime.application.ai_engine.provider_for("video_vision_metadata")
     assert provider.provider_id == "ollama"
     assert "qwen2.5vl:3b" in provider.display_name
+    assert workflow._reviews.__class__.__name__ == "FolderVideoReviewRepository"

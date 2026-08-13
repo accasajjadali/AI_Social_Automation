@@ -1,7 +1,7 @@
 """Forward-only additive migration ledger for local schema checkpoints."""
 from __future__ import annotations
 from sqlalchemy import inspect, text
-CURRENT_SCHEMA_VERSION=8
+CURRENT_SCHEMA_VERSION=9
 class MigrationError(ValueError): pass
 def apply_migrations(engine):
     with engine.begin() as connection:
@@ -126,5 +126,20 @@ def apply_migrations(engine):
             if item == 8:
                 connection.execute(text("""CREATE TABLE IF NOT EXISTS subtitle_artifacts (id VARCHAR(36) PRIMARY KEY NOT NULL, workspace_id VARCHAR(36) NOT NULL REFERENCES workspaces(id), mapping_id VARCHAR(36) NOT NULL REFERENCES folder_account_mappings(id), source_file_id VARCHAR(36) NOT NULL REFERENCES folder_source_files(id), render_attempt_id VARCHAR(36) REFERENCES render_attempts(id), transcript_id VARCHAR(36) REFERENCES transcripts(id), proposal_id VARCHAR(36) REFERENCES clip_proposals(id), edit_plan_id VARCHAR(64), source_fingerprint VARCHAR(128) NOT NULL, mode VARCHAR(16) NOT NULL, format VARCHAR(16) NOT NULL, policy_version VARCHAR(64) NOT NULL, state VARCHAR(16) NOT NULL, artifact_path TEXT, content_hash VARCHAR(128), warnings_json TEXT NOT NULL DEFAULT '[]', safe_error_code VARCHAR(64), created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)"""))
                 connection.execute(text("CREATE INDEX IF NOT EXISTS ix_subtitle_artifacts_identity ON subtitle_artifacts (workspace_id,mapping_id,source_file_id,source_fingerprint,policy_version,state)"))
+            if item == 9:
+                connection.execute(text("""CREATE TABLE IF NOT EXISTS folder_video_reviews (
+                    id VARCHAR(36) PRIMARY KEY NOT NULL,
+                    workspace_id VARCHAR(36) NOT NULL REFERENCES workspaces(id),
+                    mapping_id VARCHAR(36) NOT NULL REFERENCES folder_account_mappings(id),
+                    source_file_id VARCHAR(36) NOT NULL REFERENCES folder_source_files(id),
+                    source_fingerprint VARCHAR(128) NOT NULL,
+                    summary TEXT NOT NULL, hook TEXT NOT NULL, title TEXT NOT NULL,
+                    description TEXT NOT NULL, tags_json TEXT NOT NULL,
+                    hashtags_json TEXT NOT NULL, editing_guidance TEXT NOT NULL,
+                    approved BOOLEAN NOT NULL DEFAULT 0,
+                    approved_at DATETIME, created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL,
+                    CONSTRAINT uq_folder_video_review_identity UNIQUE (workspace_id, mapping_id, source_file_id)
+                )"""))
+                connection.execute(text("CREATE INDEX IF NOT EXISTS ix_folder_video_reviews_identity ON folder_video_reviews (workspace_id,mapping_id,source_file_id,source_fingerprint)"))
             connection.execute(text("INSERT INTO application_migrations(version,applied_at) VALUES (:version,CURRENT_TIMESTAMP)"),{"version":item})
         return CURRENT_SCHEMA_VERSION

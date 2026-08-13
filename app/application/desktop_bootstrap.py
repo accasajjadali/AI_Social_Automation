@@ -36,6 +36,7 @@ from app.application.services import ChannelProfileService
 from app.application.metadata_service import MetadataGenerationService
 from app.repositories.channel_profiles import ChannelProfileRepository
 from app.repositories.folder_routing import FolderRoutingRepository
+from app.repositories.folder_video_reviews import FolderVideoReviewRepository
 from app.application.folder_mappings import FolderMappingsService
 from app.application.folder_scanner import FolderScanService
 from app.application.folder_workflow import FolderWorkflowController
@@ -163,6 +164,7 @@ def build_desktop_runtime(
             workspace.id,
             slot_planner=MappingSlotPlanner(routing_repository, workspace.id),
             vision_analysis=vision_analysis,
+            reviews=FolderVideoReviewRepository(sessions),
         )
         database_path = Path(settings.database_url.removeprefix("sqlite:///"))
         operations = OperationsController(

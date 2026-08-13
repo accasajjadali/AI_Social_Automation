@@ -80,6 +80,20 @@ def test_ffmpeg_arguments_are_bounded_literal_and_source_is_preserved(tmp_path):
     assert repository.get("wa","m","s",result.id).status=="completed"
 
 
+def test_only_current_approved_completed_render_is_schedulable(tmp_path):
+    _db, _sessions, _routing, reviews, _repository, service, _source = setup(tmp_path)
+    reviews.approve("wa", "m", "s", DRAFT)
+    completed = service.render("wa", "m", "s")
+    assert service.current_completed("wa", "m", "s").id == completed.id
+
+    edited = VideoVisionDraft(
+        DRAFT.summary, DRAFT.hook, "Edited title", DRAFT.description,
+        DRAFT.tags, DRAFT.hashtags, DRAFT.edit_guidance,
+    )
+    reviews.save_draft("wa", "m", "s", edited)
+    assert service.current_completed("wa", "m", "s") is None
+
+
 def test_idempotency_restart_scope_and_offline_result(tmp_path):
     calls=[]
     def runner(args,**kwargs):calls.append(args);Path(args[-1]).write_bytes(b"rendered");return SimpleNamespace(returncode=0,stdout="",stderr="")

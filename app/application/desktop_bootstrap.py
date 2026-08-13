@@ -181,7 +181,6 @@ def build_desktop_runtime(
             reviews=review_repository,
             renderer=approved_renderer,
             render_scheduler=render_scheduler,
-            youtube_pilot=youtube_pilot,
             accounts=services.social_accounts,
             uploads=services.youtube_uploads,
             settings=settings,
@@ -195,6 +194,7 @@ def build_desktop_runtime(
             reviews=review_repository,
             approved_renderer=approved_renderer,
             render_scheduler=render_scheduler,
+            youtube_pilot=youtube_pilot,
         )
         database_path = Path(settings.database_url.removeprefix("sqlite:///"))
         operations = OperationsController(

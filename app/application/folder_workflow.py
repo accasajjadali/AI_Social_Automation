@@ -40,13 +40,14 @@ class VideoReview:
 class FolderWorkflowController:
     """One mapping at a time; repeated starts reuse one local active run."""
 
-    def __init__(self, routing, scanner, workspace_id: str, processor=None, slot_planner=None, vision_analysis=None, reviews=None, approved_renderer=None, render_scheduler=None):
+    def __init__(self, routing, scanner, workspace_id: str, processor=None, slot_planner=None, vision_analysis=None, reviews=None, approved_renderer=None, render_scheduler=None, youtube_pilot=None):
         self._routing, self._scanner, self._workspace_id, self._processor = routing, scanner, workspace_id, processor
         self._slot_planner = slot_planner
         self._vision_analysis = vision_analysis
         self._reviews = reviews
         self._approved_renderer = approved_renderer
         self._render_scheduler = render_scheduler
+        self._youtube_pilot = youtube_pilot
 
     def mappings(self):
         return self._routing.list_mappings(self._workspace_id)
@@ -176,6 +177,28 @@ class FolderWorkflowController:
         except Exception as error:
             raise FolderWorkflowError(
                 "The approved rendered video schedule is unavailable."
+            ) from error
+
+    def prepare_youtube_pilot(self, mapping_id: str, source_file_id: str):
+        self._selection(mapping_id, source_file_id)
+        if self._youtube_pilot is None:
+            raise FolderWorkflowError("Private YouTube pilot preparation is unavailable.")
+        try:
+            return self._youtube_pilot.prepare(mapping_id, source_file_id)
+        except Exception as error:
+            raise FolderWorkflowError(
+                "The private YouTube pilot could not be prepared safely."
+            ) from error
+
+    def youtube_pilot_status(self, mapping_id: str, source_file_id: str):
+        self._selection(mapping_id, source_file_id)
+        if self._youtube_pilot is None:
+            return None
+        try:
+            return self._youtube_pilot.status(mapping_id, source_file_id)
+        except Exception as error:
+            raise FolderWorkflowError(
+                "The private YouTube pilot status is unavailable."
             ) from error
 
     @staticmethod

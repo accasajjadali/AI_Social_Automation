@@ -69,6 +69,38 @@ class ApprovedReviewRenderService:
     def status(self, workspace_id, mapping_id, source_file_id):
         return self.repository.latest(workspace_id, mapping_id, source_file_id)
 
+    def current_completed(self, workspace_id, mapping_id, source_file_id):
+        """Return only the completed render for the current persisted approval."""
+        mapping = self.routing.get_mapping(workspace_id, mapping_id)
+        source = next(
+            (
+                item
+                for item in self.routing.list_source_files(workspace_id, mapping_id)
+                if item.id == source_file_id
+            ),
+            None,
+        )
+        if mapping is None or source is None:
+            return None
+        review = self.reviews.get(workspace_id, mapping_id, source_file_id)
+        try:
+            plan = build_approved_review_plan(
+                workspace_id, mapping_id, source, review
+            )
+        except ApprovedReviewRenderError:
+            return None
+        record = self.repository.get(
+            workspace_id, mapping_id, source_file_id, plan.id
+        )
+        if (
+            record is None
+            or record.status != "completed"
+            or not record.output_hash
+            or not Path(record.output_path).is_file()
+        ):
+            return None
+        return record
+
     def render(self, workspace_id, mapping_id, source_file_id, *, progress=None):
         mapping = self.routing.get_mapping(workspace_id, mapping_id)
         source = next((item for item in self.routing.list_source_files(workspace_id, mapping_id) if item.id == source_file_id), None)

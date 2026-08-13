@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import create_engine, inspect, text
 
-from app.application.approved_review_renderer import ApprovedReviewRenderError, ApprovedReviewRenderService, SAFE_OPERATIONS, build_approved_review_plan
+from app.application.approved_review_renderer import ApprovedReviewRenderError, ApprovedReviewRenderService, SAFE_OPERATIONS, _sha256_file, build_approved_review_plan
 from app.application.folder_routing import FolderAccountMapping, MappingSourceFile, SourceFolder
 from app.application.video_vision_analysis import VideoVisionDraft
 from app.database.migrations import CURRENT_SCHEMA_VERSION, apply_migrations
@@ -35,6 +35,14 @@ def setup(tmp_path, runner=None):
         def runner(args,**kwargs): Path(args[-1]).write_bytes(b"rendered");return SimpleNamespace(returncode=0,stdout="",stderr="")
     service=ApprovedReviewRenderService(repository,routing,reviews,tmp_path/"outputs",runner=runner,timeout_seconds=25)
     return database,sessions,routing,reviews,repository,service,source_path
+
+
+def test_rendered_output_hashing_is_streamed(tmp_path, monkeypatch):
+    target = tmp_path / "large-output.mp4"
+    payload = b"x" * (2 * 1024 * 1024 + 17)
+    target.write_bytes(payload)
+    monkeypatch.setattr(Path, "read_bytes", lambda self: (_ for _ in ()).throw(AssertionError("whole-file read")))
+    assert _sha256_file(target) == sha256(payload).hexdigest()
 
 
 def test_v10_migration_adds_plan_and_result_persistence(tmp_path):

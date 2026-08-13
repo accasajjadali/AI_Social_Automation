@@ -143,18 +143,18 @@ def test_local_schedule_can_prepare_one_private_youtube_pilot_without_upload():
     page = FolderWorkflowPage(controller)
     page.table.selectRow(0)
     page.load_review()
-    assert page.youtube_pilot_button.isEnabled()
+    assert page.pilot_button.isEnabled()
 
     def run_now(action, callback=None, with_progress=False):
         result = action(page._render_progress) if with_progress else action()
         (callback or page._done)(result, None)
 
     page._run = run_now
-    page.prepare_youtube_pilot()
+    page.prepare_pilot()
     QApplication.processEvents()
 
     assert "pending" in page.youtube_pilot_status.text().lower()
     assert "Private pilot title" in page.youtube_pilot_status.text()
-    assert not page.youtube_pilot_button.isEnabled()
+    assert not page.pilot_button.isEnabled()
     assert "No credential was read and no upload was started" in page.message.text()
     page.close()

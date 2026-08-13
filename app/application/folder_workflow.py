@@ -40,12 +40,13 @@ class VideoReview:
 class FolderWorkflowController:
     """One mapping at a time; repeated starts reuse one local active run."""
 
-    def __init__(self, routing, scanner, workspace_id: str, processor=None, slot_planner=None, vision_analysis=None, reviews=None, approved_renderer=None):
+    def __init__(self, routing, scanner, workspace_id: str, processor=None, slot_planner=None, vision_analysis=None, reviews=None, approved_renderer=None, render_scheduler=None):
         self._routing, self._scanner, self._workspace_id, self._processor = routing, scanner, workspace_id, processor
         self._slot_planner = slot_planner
         self._vision_analysis = vision_analysis
         self._reviews = reviews
         self._approved_renderer = approved_renderer
+        self._render_scheduler = render_scheduler
 
     def mappings(self):
         return self._routing.list_mappings(self._workspace_id)
@@ -154,6 +155,28 @@ class FolderWorkflowController:
     def render_status(self, mapping_id: str, source_file_id: str):
         self._selection(mapping_id, source_file_id)
         return None if self._approved_renderer is None else self._approved_renderer.status(self._workspace_id, mapping_id, source_file_id)
+
+    def schedule_rendered(self, mapping_id: str, source_file_id: str):
+        self._selection(mapping_id, source_file_id)
+        if self._render_scheduler is None:
+            raise FolderWorkflowError("Approved-render scheduling is unavailable.")
+        try:
+            return self._render_scheduler.schedule(mapping_id, source_file_id)
+        except Exception as error:
+            raise FolderWorkflowError(
+                "The approved rendered video could not be assigned to a local schedule."
+            ) from error
+
+    def rendered_schedule_status(self, mapping_id: str, source_file_id: str):
+        self._selection(mapping_id, source_file_id)
+        if self._render_scheduler is None:
+            return None
+        try:
+            return self._render_scheduler.status(mapping_id, source_file_id)
+        except Exception as error:
+            raise FolderWorkflowError(
+                "The approved rendered video schedule is unavailable."
+            ) from error
 
     @staticmethod
     def _review(stored):

@@ -39,6 +39,8 @@ from app.repositories.folder_routing import FolderRoutingRepository
 from app.application.folder_mappings import FolderMappingsService
 from app.application.folder_scanner import FolderScanService
 from app.application.folder_workflow import FolderWorkflowController
+from app.application.video_frame_sampling import VideoFrameSampler
+from app.application.video_vision_analysis import VideoVisionAnalysisService
 from app.scheduler.folder_slots import MappingSlotPlanner
 from app.domain.publishing import PublishingAccountReference, PublishingPlatform
 
@@ -136,9 +138,11 @@ def build_desktop_runtime(
         settings_controller = ApplicationSettingsController(
             LocalApplicationSettingsRepository(settings.data_root / "desktop-settings.json")
         )
+        feature_overrides = dict(settings.ai.feature_provider_overrides)
+        feature_overrides["video_vision_metadata"] = "ollama"
         ai_engine = AiEngine.offline_default(
             default_provider_id=settings.ai.default_provider or "mock",
-            feature_provider_overrides=settings.ai.feature_provider_overrides,
+            feature_provider_overrides=feature_overrides,
             default_temperature=settings.ai.temperature,
             default_max_tokens=settings.ai.max_tokens,
             local_providers=(OllamaAiProvider(
@@ -152,7 +156,14 @@ def build_desktop_runtime(
         metadata_generation = MetadataGenerationService(channel_profile_repository, ai_engine, workspace.id)
         routing_repository = FolderRoutingRepository(sessions)
         folder_mappings = FolderMappingsService(routing_repository, services.social_accounts, channel_profiles, workspace.id, FolderScanService(routing_repository, tuple(settings.supported_video_extensions), FallbackMediaMetadataProbe((FFprobeMetadataProbe(), FilesystemMetadataProbe()))))
-        folder_workflow = FolderWorkflowController(routing_repository, folder_mappings.scanner, workspace.id, slot_planner=MappingSlotPlanner(routing_repository, workspace.id))
+        vision_analysis = VideoVisionAnalysisService(ai_engine, VideoFrameSampler())
+        folder_workflow = FolderWorkflowController(
+            routing_repository,
+            folder_mappings.scanner,
+            workspace.id,
+            slot_planner=MappingSlotPlanner(routing_repository, workspace.id),
+            vision_analysis=vision_analysis,
+        )
         database_path = Path(settings.database_url.removeprefix("sqlite:///"))
         operations = OperationsController(
             diagnostics=DiagnosticsService(sessions=sessions, workspace_id=workspace.id, secret_store=None, adapter_states=("all adapters unavailable",)),

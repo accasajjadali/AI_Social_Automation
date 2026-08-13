@@ -31,7 +31,7 @@ def test_bootstrap_creates_a_safe_local_workspace_on_first_launch_then_reuses_it
     assert runtime.application.publishing.orchestrator.allow_dispatch is False
     assert runtime.application.ai_engine is not None
     assert runtime.application.ai_providers is not None
-    assert runtime.application.ai_engine.provider_for("future-metadata").provider_id == "mock"
+    assert runtime.application.ai_engine.provider_for("future-metadata").provider_id == "ollama"
     assert build_desktop_runtime(settings_loader=lambda *_: settings).workspace_id == runtime.workspace_id
 
 
@@ -101,3 +101,15 @@ def test_folder_mappings_share_the_connected_account_repository(tmp_path):
     mapping_service = runtime.application.folder_mappings
     assert mapping_service.accounts is runtime.services.social_accounts
     assert [item.id for item in mapping_service.accounts_for_mapping()] == [connected.id]
+
+
+def test_bootstrap_connects_folder_vision_to_qwen_ollama(tmp_path):
+    settings = local_settings(tmp_path)
+    workspace = create_workspace(settings)
+    runtime = build_desktop_runtime(settings_loader=lambda *_: settings, workspace_id=workspace.id)
+
+    workflow = runtime.application.folder_workflow
+    assert workflow._vision_analysis._sampler.__class__.__name__ == "VideoFrameSampler"
+    provider = runtime.application.ai_engine.provider_for("video_vision_metadata")
+    assert provider.provider_id == "ollama"
+    assert "qwen2.5vl:3b" in provider.display_name

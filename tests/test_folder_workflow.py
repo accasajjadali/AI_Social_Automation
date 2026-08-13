@@ -8,12 +8,29 @@ from app.domain.publishing import PublishingPlatform
 from app.repositories.folder_routing import FolderRoutingRepository
 
 
+_DRAFT = {
+    "summary": "A local video summary.", "hook": "Watch this local video.",
+    "title": "Local Video", "description": "A reviewed local video.",
+    "tags": ["local", "video", "nature", "art", "review"],
+    "hashtags": ["#Local", "#Video", "#Review"],
+    "edit_guidance": "Review the opening frame before any later edit.",
+}
+
+
+class _Vision:
+    def __init__(self): self.calls = []
+    def analyze(self, source_path, *, channel_context):
+        from app.application.video_vision_analysis import VideoVisionDraft
+        self.calls.append((source_path, channel_context))
+        return VideoVisionDraft.from_mapping(_DRAFT)
+
+
 class _Scanner:
     def __init__(self): self.calls = []
     def scan_mapping(self, workspace_id, mapping_id): self.calls.append((workspace_id, mapping_id)); return object()
 
 
-def _controller(tmp_path):
+def _controller(tmp_path, *, vision=None):
     url = f"sqlite:///{(tmp_path / 'workflow.sqlite3').as_posix()}"; create_database(url); sessions = create_session_factory(url)
     with sessions.begin() as session:
         session.add(User(id="user", username="user", email="user@example.test", password_hash="x")); session.add(Workspace(id="workspace", name="W", slug="w", owner_user_id="user")); session.add_all((SocialAccount(id="a", workspace_id="workspace", platform="youtube", account_name="A", display_name="A", account_identifier="channel-a"), SocialAccount(id="b", workspace_id="workspace", platform="youtube", account_name="B", display_name="B", account_identifier="channel-b")))
@@ -23,13 +40,19 @@ def _controller(tmp_path):
         repo.create_mapping(FolderAccountMapping(identifier, "workspace", f"folder-{identifier}", account, PublishingPlatform.YOUTUBE, identity))
     repo.get_or_create_source_file(MappingSourceFile("source-a", "workspace", "map-a", "fingerprint", str(tmp_path / "a.mp4")))
     repo.get_or_create_source_file(MappingSourceFile("source-b", "workspace", "map-b", "fingerprint", str(tmp_path / "b.mp4")))
-    return FolderWorkflowController(repo, scanner, "workspace"), repo, scanner
+    return FolderWorkflowController(repo, scanner, "workspace", vision_analysis=vision), repo, scanner
+
+
+def _approve(controller, mapping_id="map-a", source_id="source-a"):
+    controller.analyze(mapping_id, source_id)
+    controller.approve(mapping_id, source_id, _DRAFT)
 
 
 def test_workflow_is_mapping_isolated_and_repeated_start_is_idempotent(tmp_path):
     controller, repo, scanner = _controller(tmp_path)
     assert [item.source_file_id for item in controller.refresh("map-a")] == ["source-a"]
     controller.scan("map-a"); assert scanner.calls == [("workspace", "map-a")]
+    controller._vision_analysis = _Vision(); _approve(controller)
     first = controller.start("map-a", "source-a"); second = controller.start("map-a", "source-a")
     assert first.id == second.id
     assert repo.list_source_files("workspace", "map-b")[0].state.value == "discovered"
@@ -42,3 +65,33 @@ def test_pause_blocks_new_work_and_resume_preserves_mapping_identity(tmp_path):
     except ValueError as error: assert "paused" in str(error)
     else: raise AssertionError("paused mapping accepted work")
     assert controller.resume("map-a").id == "map-a"
+
+
+def test_analysis_is_selected_source_only_and_does_not_change_source_or_workflow(tmp_path):
+    vision = _Vision(); controller, repo, _scanner = _controller(tmp_path, vision=vision)
+    source_path = tmp_path / "a.mp4"; source_path.write_bytes(b"unchanged source")
+
+    review = controller.analyze("map-a", "source-a")
+
+    assert vision.calls == [(str(source_path), "youtube channel channel-a")]
+    assert review.draft.title == "Local Video" and review.approved is False
+    assert source_path.read_bytes() == b"unchanged source"
+    assert repo.list_source_files("workspace", "map-a")[0].state.value == "discovered"
+    assert repo.list_runs("workspace", "map-a") == ()
+
+
+def test_workflow_transition_requires_approval_and_edits_revoke_it(tmp_path):
+    controller, repo, _scanner = _controller(tmp_path, vision=_Vision())
+    controller.analyze("map-a", "source-a")
+    try: controller.start("map-a", "source-a")
+    except ValueError as error: assert "Approve" in str(error)
+    else: raise AssertionError("unapproved review started workflow")
+    assert repo.list_source_files("workspace", "map-a")[0].state.value == "discovered"
+
+    approved = controller.approve("map-a", "source-a", {**_DRAFT, "title": "Edited title"})
+    assert approved.approved and approved.draft.title == "Edited title"
+    changed = controller.update_review("map-a", "source-a", {**_DRAFT, "title": "Changed again"})
+    assert changed.approved is False
+    try: controller.start("map-a", "source-a")
+    except ValueError: pass
+    else: raise AssertionError("edited review retained stale approval")

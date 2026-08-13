@@ -1,6 +1,6 @@
 """Responsive, local-only workflow view for one explicit folder mapping."""
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget
 
 
 class _Signals(QObject):
@@ -20,10 +20,13 @@ class FolderWorkflowPage(QWidget):
         layout = QVBoxLayout(self); layout.addWidget(QLabel("Folder-to-Publish Workflow"))
         self.mapping = QComboBox(); self.message = QLabel("Select an explicit account and folder mapping."); self.schedule_message = QLabel("Local scheduling is unavailable."); self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(("Video", "Eligibility", "Workflow state", "Safe status"))
-        controls = QHBoxLayout(); self.scan_button = QPushButton("Scan Folder"); self.start_button = QPushButton("Start Automatic Processing"); self.pause_button = QPushButton("Pause"); self.resume_button = QPushButton("Resume"); self.refresh_button = QPushButton("Refresh")
-        for button in (self.scan_button, self.start_button, self.pause_button, self.resume_button, self.refresh_button): controls.addWidget(button)
-        layout.addWidget(self.mapping); layout.addWidget(self.schedule_message); layout.addLayout(controls); layout.addWidget(self.table); layout.addWidget(self.message)
-        self.mapping.currentIndexChanged.connect(self.refresh); self.scan_button.clicked.connect(lambda: self._run(lambda: self.controller.scan(self._mapping_id()))); self.start_button.clicked.connect(self.start); self.pause_button.clicked.connect(lambda: self._run(lambda: self.controller.pause(self._mapping_id()))); self.resume_button.clicked.connect(lambda: self._run(lambda: self.controller.resume(self._mapping_id()))); self.refresh_button.clicked.connect(self.reload_mappings); self.reload_mappings()
+        controls = QHBoxLayout(); self.scan_button = QPushButton("Scan Folder"); self.analyze_button = QPushButton("Analyze Selected Video"); self.approve_button = QPushButton("Approve Draft"); self.start_button = QPushButton("Continue Approved Workflow"); self.pause_button = QPushButton("Pause"); self.resume_button = QPushButton("Resume"); self.refresh_button = QPushButton("Refresh")
+        for button in (self.scan_button, self.analyze_button, self.approve_button, self.start_button, self.pause_button, self.resume_button, self.refresh_button): controls.addWidget(button)
+        self.summary = QTextEdit(); self.hook = QLineEdit(); self.title = QLineEdit(); self.description = QTextEdit(); self.tags = QLineEdit(); self.hashtags = QLineEdit(); self.edit_guidance = QTextEdit()
+        review_form = QFormLayout()
+        for label, widget in (("Summary", self.summary), ("Hook", self.hook), ("Title", self.title), ("Description", self.description), ("Tags (comma separated)", self.tags), ("Hashtags (comma separated)", self.hashtags), ("Edit guidance", self.edit_guidance)): review_form.addRow(label, widget)
+        layout.addWidget(self.mapping); layout.addWidget(self.schedule_message); layout.addLayout(controls); layout.addWidget(self.table); layout.addLayout(review_form); layout.addWidget(self.message)
+        self.mapping.currentIndexChanged.connect(self.refresh); self.table.itemSelectionChanged.connect(self.load_review); self.scan_button.clicked.connect(lambda: self._run(lambda: self.controller.scan(self._mapping_id()))); self.analyze_button.clicked.connect(self.analyze); self.approve_button.clicked.connect(self.approve); self.start_button.clicked.connect(self.start); self.pause_button.clicked.connect(lambda: self._run(lambda: self.controller.pause(self._mapping_id()))); self.resume_button.clicked.connect(lambda: self._run(lambda: self.controller.resume(self._mapping_id()))); self.refresh_button.clicked.connect(self.reload_mappings); self.reload_mappings()
     def _mapping_id(self): return self.mapping.currentData()
     def reload_mappings(self):
         current=self._mapping_id(); self.mapping.blockSignals(True); self.mapping.clear()
@@ -33,7 +36,7 @@ class FolderWorkflowPage(QWidget):
         if not self._mapping_id(): self.table.setRowCount(0); self.start_button.setEnabled(False); return
         try: items=self.controller.refresh(self._mapping_id())
         except Exception: self.message.setText("Workflow status is unavailable."); return
-        self.table.setRowCount(len(items)); self.start_button.setEnabled(bool(items) and not self._active)
+        self.table.setRowCount(len(items)); self.start_button.setEnabled(False); self.analyze_button.setEnabled(bool(items) and not self._active)
         notice = self.controller.schedule_notice(self._mapping_id())
         try:
             preview = self.controller.schedule_preview(self._mapping_id(), count=1)
@@ -44,13 +47,39 @@ class FolderWorkflowPage(QWidget):
         for row,item in enumerate(items):
             for col,value in enumerate((item.source_file_id, item.eligibility, item.source_state, item.safe_error or "Ready for local review")):
                 cell=QTableWidgetItem(value); cell.setData(256,item.source_file_id) if col==0 else None; self.table.setItem(row,col,cell)
-    def start(self):
+        self.load_review()
+    def _source_id(self):
         row=self.table.currentRow(); item=self.table.item(row,0) if row>=0 else None
-        if item is None: self.message.setText("Select a video first."); return
-        self._run(lambda: self.controller.start(self._mapping_id(), item.data(256)))
-    def _run(self, action):
+        return item.data(256) if item is not None else None
+    def _values(self):
+        return {"summary": self.summary.toPlainText(), "hook": self.hook.text(), "title": self.title.text(), "description": self.description.toPlainText(), "tags": [value.strip() for value in self.tags.text().split(",") if value.strip()], "hashtags": [value.strip() for value in self.hashtags.text().split(",") if value.strip()], "edit_guidance": self.edit_guidance.toPlainText()}
+    def load_review(self):
+        source_id = self._source_id()
+        review = self.controller.review(self._mapping_id(), source_id) if source_id else None
+        draft = review.draft if review else None
+        self.summary.setPlainText(draft.summary if draft else ""); self.hook.setText(draft.hook if draft else ""); self.title.setText(draft.title if draft else ""); self.description.setPlainText(draft.description if draft else ""); self.tags.setText(", ".join(draft.tags) if draft else ""); self.hashtags.setText(", ".join(draft.hashtags) if draft else ""); self.edit_guidance.setPlainText(draft.edit_guidance if draft else "")
+        self.approve_button.setEnabled(review is not None and not self._active); self.start_button.setEnabled(bool(review and review.approved) and not self._active)
+    def analyze(self):
+        source_id = self._source_id()
+        if not source_id: self.message.setText("Select a video first."); return
+        self._run(lambda: self.controller.analyze(self._mapping_id(), source_id), self._analysis_done)
+    def approve(self):
+        source_id = self._source_id()
+        if not source_id: self.message.setText("Select a video first."); return
+        try: self.controller.approve(self._mapping_id(), source_id, self._values())
+        except Exception: self.message.setText("Complete every review field before approval."); return
+        self.message.setText("Draft approved. No rendering, scheduling, uploading, or publishing was started."); self.load_review()
+    def start(self):
+        source_id=self._source_id()
+        if source_id is None: self.message.setText("Select a video first."); return
+        self._run(lambda: self.controller.start(self._mapping_id(), source_id))
+    def _run(self, action, callback=None):
         if self._active: return
         self._active=True; self.scan_button.setEnabled(False); self.start_button.setEnabled(False); self.message.setText("Working locally…")
-        worker=_Worker(action); worker.signals.done.connect(self._done); self._worker=worker; QThreadPool.globalInstance().start(worker)
+        worker=_Worker(action); worker.signals.done.connect(callback or self._done); self._worker=worker; QThreadPool.globalInstance().start(worker)
+    def _analysis_done(self, result, error):
+        self._active=False; self.scan_button.setEnabled(True)
+        self.message.setText(error or "Local draft ready for editing and approval. The source video is unchanged.")
+        self.load_review()
     def _done(self, _result, error):
         self._active=False; self.scan_button.setEnabled(True); self.message.setText(error or "Local workflow updated. No remote publishing was started."); self.refresh()

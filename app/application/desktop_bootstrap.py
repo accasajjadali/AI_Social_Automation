@@ -39,6 +39,7 @@ from app.repositories.folder_routing import FolderRoutingRepository
 from app.repositories.folder_video_reviews import FolderVideoReviewRepository
 from app.repositories.approved_review_renders import ApprovedReviewRenderRepository
 from app.application.approved_review_renderer import ApprovedReviewRenderService
+from app.application.approved_render_scheduling import ApprovedRenderSchedulingService
 from app.application.folder_mappings import FolderMappingsService
 from app.application.folder_scanner import FolderScanService
 from app.application.folder_workflow import FolderWorkflowController
@@ -165,14 +166,23 @@ def build_desktop_runtime(
             ApprovedReviewRenderRepository(sessions), routing_repository, review_repository,
             settings.workspace_storage_root / workspace.id / "approved-review-renders",
         )
+        slot_planner = MappingSlotPlanner(routing_repository, workspace.id)
+        render_scheduler = ApprovedRenderSchedulingService(
+            workspace_id=workspace.id,
+            routing=routing_repository,
+            renderer=approved_renderer,
+            planner=slot_planner,
+            scheduler=scheduler,
+        )
         folder_workflow = FolderWorkflowController(
             routing_repository,
             folder_mappings.scanner,
             workspace.id,
-            slot_planner=MappingSlotPlanner(routing_repository, workspace.id),
+            slot_planner=slot_planner,
             vision_analysis=vision_analysis,
             reviews=review_repository,
             approved_renderer=approved_renderer,
+            render_scheduler=render_scheduler,
         )
         database_path = Path(settings.database_url.removeprefix("sqlite:///"))
         operations = OperationsController(

@@ -21,14 +21,15 @@ class FolderWorkflowPage(QWidget):
         layout = QVBoxLayout(self); layout.addWidget(QLabel("Folder-to-Publish Workflow"))
         self.mapping = QComboBox(); self.message = QLabel("Select an explicit account and folder mapping."); self.schedule_message = QLabel("Local scheduling is unavailable."); self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(("Video", "Eligibility", "Workflow state", "Safe status"))
-        controls = QHBoxLayout(); self.scan_button = QPushButton("Scan Folder"); self.analyze_button = QPushButton("Analyze Selected Video"); self.approve_button = QPushButton("Approve Draft"); self.render_button = QPushButton("Render Approved Video"); self.start_button = QPushButton("Continue Approved Workflow"); self.pause_button = QPushButton("Pause"); self.resume_button = QPushButton("Resume"); self.refresh_button = QPushButton("Refresh")
-        for button in (self.scan_button, self.analyze_button, self.approve_button, self.render_button, self.start_button, self.pause_button, self.resume_button, self.refresh_button): controls.addWidget(button)
+        controls = QHBoxLayout(); self.scan_button = QPushButton("Scan Folder"); self.analyze_button = QPushButton("Analyze Selected Video"); self.approve_button = QPushButton("Approve Draft"); self.render_button = QPushButton("Render Approved Video"); self.schedule_button = QPushButton("Schedule Rendered Video"); self.start_button = QPushButton("Continue Approved Workflow"); self.pause_button = QPushButton("Pause"); self.resume_button = QPushButton("Resume"); self.refresh_button = QPushButton("Refresh")
+        for button in (self.scan_button, self.analyze_button, self.approve_button, self.render_button, self.schedule_button, self.start_button, self.pause_button, self.resume_button, self.refresh_button): controls.addWidget(button)
         self.render_status = QLabel("Render: not started")
+        self.scheduled_status = QLabel("Schedule: not assigned")
         self.summary = QTextEdit(); self.hook = QLineEdit(); self.title = QLineEdit(); self.description = QTextEdit(); self.tags = QLineEdit(); self.hashtags = QLineEdit(); self.edit_guidance = QTextEdit()
         review_form = QFormLayout()
         for label, widget in (("Summary", self.summary), ("Hook", self.hook), ("Title", self.title), ("Description", self.description), ("Tags (comma separated)", self.tags), ("Hashtags (comma separated)", self.hashtags), ("Edit guidance", self.edit_guidance)): review_form.addRow(label, widget)
-        layout.addWidget(self.mapping); layout.addWidget(self.schedule_message); layout.addLayout(controls); layout.addWidget(self.table); layout.addLayout(review_form); layout.addWidget(self.render_status); layout.addWidget(self.message)
-        self.mapping.currentIndexChanged.connect(self.refresh); self.table.itemSelectionChanged.connect(self.load_review); self.scan_button.clicked.connect(lambda: self._run(lambda: self.controller.scan(self._mapping_id()))); self.analyze_button.clicked.connect(self.analyze); self.approve_button.clicked.connect(self.approve); self.render_button.clicked.connect(self.render); self.start_button.clicked.connect(self.start); self.pause_button.clicked.connect(lambda: self._run(lambda: self.controller.pause(self._mapping_id()))); self.resume_button.clicked.connect(lambda: self._run(lambda: self.controller.resume(self._mapping_id()))); self.refresh_button.clicked.connect(self.reload_mappings); self.reload_mappings()
+        layout.addWidget(self.mapping); layout.addWidget(self.schedule_message); layout.addLayout(controls); layout.addWidget(self.table); layout.addLayout(review_form); layout.addWidget(self.render_status); layout.addWidget(self.scheduled_status); layout.addWidget(self.message)
+        self.mapping.currentIndexChanged.connect(self.refresh); self.table.itemSelectionChanged.connect(self.load_review); self.scan_button.clicked.connect(lambda: self._run(lambda: self.controller.scan(self._mapping_id()))); self.analyze_button.clicked.connect(self.analyze); self.approve_button.clicked.connect(self.approve); self.render_button.clicked.connect(self.render); self.schedule_button.clicked.connect(self.schedule_rendered); self.start_button.clicked.connect(self.start); self.pause_button.clicked.connect(lambda: self._run(lambda: self.controller.pause(self._mapping_id()))); self.resume_button.clicked.connect(lambda: self._run(lambda: self.controller.resume(self._mapping_id()))); self.refresh_button.clicked.connect(self.reload_mappings); self.reload_mappings()
     def _mapping_id(self): return self.mapping.currentData()
     def reload_mappings(self):
         current=self._mapping_id(); self.mapping.blockSignals(True); self.mapping.clear()
@@ -64,6 +65,13 @@ class FolderWorkflowPage(QWidget):
         self.render_button.setEnabled(bool(review and review.approved) and not self._active)
         status = self.controller.render_status(self._mapping_id(), source_id) if source_id else None
         self.render_status.setText("Render: not started" if status is None else f"Render: {status.status} ({status.progress}%)" + (f" — {status.output_path}" if status.status == "completed" else ""))
+        scheduled = self.controller.rendered_schedule_status(self._mapping_id(), source_id) if source_id else None
+        self.schedule_button.setEnabled(bool(status and status.status == "completed" and scheduled is None) and not self._active)
+        self.scheduled_status.setText(
+            "Schedule: not assigned"
+            if scheduled is None
+            else f"Schedule: {scheduled.due_at.isoformat()} — {scheduled.state}"
+        )
     def analyze(self):
         source_id = self._source_id()
         if not source_id: self.message.setText("Select a video first."); return
@@ -87,7 +95,24 @@ class FolderWorkflowPage(QWidget):
         self.render_status.setText(f"Render: running ({value}%)")
     def _render_done(self, result, error):
         self._active=False; self.scan_button.setEnabled(True)
-        self.message.setText(error or "Approved video rendered locally. Nothing was scheduled, uploaded, or published.")
+        self.message.setText(error or "Approved video rendered locally. It is ready for an explicit local schedule; nothing was uploaded or published.")
+        self.load_review()
+    def schedule_rendered(self):
+        source_id = self._source_id()
+        if source_id is None:
+            self.message.setText("Select a video first.")
+            return
+        self._run(
+            lambda: self.controller.schedule_rendered(self._mapping_id(), source_id),
+            self._schedule_done,
+        )
+    def _schedule_done(self, result, error):
+        self._active = False
+        self.scan_button.setEnabled(True)
+        self.message.setText(
+            error
+            or "Rendered video assigned to its next local posting time. Nothing was uploaded or published."
+        )
         self.load_review()
     def _run(self, action, callback=None, with_progress=False):
         if self._active: return

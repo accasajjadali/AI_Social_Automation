@@ -40,7 +40,7 @@ class VideoReview:
 class FolderWorkflowController:
     """One mapping at a time; repeated starts reuse one local active run."""
 
-    def __init__(self, routing, scanner, workspace_id: str, processor=None, slot_planner=None, vision_analysis=None, reviews=None, approved_renderer=None, render_scheduler=None, youtube_pilot=None):
+    def __init__(self, routing, scanner, workspace_id: str, processor=None, slot_planner=None, vision_analysis=None, reviews=None, approved_renderer=None, render_scheduler=None, youtube_pilot=None, private_pilot_upload=None):
         self._routing, self._scanner, self._workspace_id, self._processor = routing, scanner, workspace_id, processor
         self._slot_planner = slot_planner
         self._vision_analysis = vision_analysis
@@ -48,6 +48,7 @@ class FolderWorkflowController:
         self._approved_renderer = approved_renderer
         self._render_scheduler = render_scheduler
         self._youtube_pilot = youtube_pilot
+        self._private_pilot_upload = private_pilot_upload
 
     def mappings(self):
         return self._routing.list_mappings(self._workspace_id)
@@ -199,6 +200,28 @@ class FolderWorkflowController:
         except Exception as error:
             raise FolderWorkflowError(
                 "The private YouTube pilot status is unavailable."
+            ) from error
+
+    def private_pilot_upload_readiness(self, mapping_id: str, source_file_id: str):
+        self._selection(mapping_id, source_file_id)
+        if self._private_pilot_upload is None:
+            return False, "Private YouTube upload is unavailable."
+        try:
+            return self._private_pilot_upload.readiness(mapping_id, source_file_id)
+        except Exception:
+            return False, "Private YouTube upload readiness is unavailable."
+
+    def upload_private_pilot(self, mapping_id: str, source_file_id: str, *, confirmed: bool):
+        self._selection(mapping_id, source_file_id)
+        if self._private_pilot_upload is None:
+            raise FolderWorkflowError("Private YouTube upload is unavailable.")
+        try:
+            return self._private_pilot_upload.execute_once(
+                mapping_id, source_file_id, confirmed=confirmed
+            )
+        except Exception as error:
+            raise FolderWorkflowError(
+                "The private YouTube pilot did not complete safely. Review its status before any retry."
             ) from error
 
     @staticmethod

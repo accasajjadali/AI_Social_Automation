@@ -30,8 +30,8 @@ class VideoFrameSampler:
         source = Path(source_path).resolve()
         if not source.is_file():
             raise VideoFrameSamplingError("The selected source video is unavailable.")
-        if isinstance(count, bool) or not isinstance(count, int) or count < 3 or count > 12:
-            raise VideoFrameSamplingError("Frame sample count must be between 3 and 12.")
+        if isinstance(count, bool) or not isinstance(count, int) or count < 1 or count > 12:
+            raise VideoFrameSamplingError("Frame sample count must be between 1 and 12.")
         ratios = tuple((index + 1) / (count + 1) for index in range(count))
         results: list[SampledVideoFrame] = []
         try:

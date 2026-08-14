@@ -17,7 +17,7 @@ def test_ollama_provider_sends_local_structured_vision_request():
     calls = []
     def opener(request, timeout):
         calls.append((request, timeout))
-        return _Response({"response": '{"values":{"titles":["Nature reveal"]},"warnings":[]}'})
+        return _Response({"message": {"role": "assistant", "content": '{"values":{"titles":["Nature reveal"]},"warnings":[]}'}})
     provider = OllamaAiProvider(model="qwen2.5vl:3b", _opener=opener)
     engine = AiEngine.offline_default(
         default_provider_id="ollama",
@@ -33,10 +33,15 @@ def test_ollama_provider_sends_local_structured_vision_request():
 
     sent = json.loads(calls[0][0].data)
     assert calls[0][1] == 120
-    assert calls[0][0].full_url == "http://127.0.0.1:11434/api/generate"
+    assert calls[0][0].full_url == "http://127.0.0.1:11434/api/chat"
     assert sent["model"] == "qwen2.5vl:3b"
     assert sent["format"] == "json"
-    assert sent["images"] == ["ZmFrZS1pbWFnZQ=="]
+    assert sent["messages"] == [{
+        "role": "user",
+        "content": "Return JSON metadata.",
+        "images": ["ZmFrZS1pbWFnZQ=="],
+    }]
+    assert "prompt" not in sent and "images" not in sent
     assert response.structured_data["values"]["titles"] == ["Nature reveal"]
 
 
@@ -49,3 +54,17 @@ def test_non_vision_provider_rejects_images_before_dispatch():
     engine = AiEngine.offline_default()
     with pytest.raises(AiProviderUnavailableError, match="vision"):
         engine.generate("metadata", "prompt", images=("ZmFrZQ==",))
+
+
+def test_ollama_text_request_keeps_generate_endpoint():
+    calls = []
+    def opener(request, timeout):
+        calls.append(request)
+        return _Response({"response": "ready"})
+    provider = OllamaAiProvider(_opener=opener)
+    response = provider.complete(__import__(
+        "app.application.ai_engine", fromlist=["AiRequest"]
+    ).AiRequest("text", "hello"))
+    assert calls[0].full_url.endswith("/api/generate")
+    assert json.loads(calls[0].data)["prompt"] == "hello"
+    assert response.text == "ready"

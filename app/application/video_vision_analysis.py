@@ -53,7 +53,7 @@ class VideoVisionAnalysisService:
             "and edit_guidance must be non-empty strings. tags must be an array of 5 to 15 "
             "plain search tags. hashtags must be an array of 3 to 8 strings beginning with #. "
             "Describe only visible evidence; do not invent speech, people, materials, animals, "
-            "or outcomes not supported by the frames. The hook and edit guidance are proposals "
+            "or outcomes not supported by the frame. The hook and edit guidance are proposals "
             "for user review, not instructions to modify the source file. "
             f"Channel context: {channel_context.strip()}"
         )

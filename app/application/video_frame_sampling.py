@@ -52,7 +52,7 @@ class VideoFrameSampler:
                         self._ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin",
                         "-ss", f"{duration * ratio:.3f}", "-i", str(source),
                         "-frames:v", "1", "-vf",
-                        "scale='min(960,iw)':-2", "-q:v", "3", "-y", str(destination),
+                        "scale='min(640,iw)':-2", "-q:v", "3", "-y", str(destination),
                     )
                     completed = self._runner(
                         arguments, shell=False, capture_output=True, timeout=self._timeout, check=False

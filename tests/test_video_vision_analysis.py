@@ -31,6 +31,25 @@ def test_frame_sampler_uses_bounded_argument_lists_and_removes_temporaries(tmp_p
     assert not any(path.name.startswith("ai-media-frames-") for path in tmp_path.iterdir())
 
 
+def test_frame_sampler_supports_one_representative_middle_frame(tmp_path):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"source")
+    calls = []
+
+    def runner(arguments, **kwargs):
+        calls.append(arguments)
+        if arguments[0] == "ffprobe":
+            return SimpleNamespace(returncode=0, stdout=json.dumps({"format": {"duration": "20"}}))
+        Path(arguments[-1]).write_bytes(b"jpeg")
+        return SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
+
+    frames = VideoFrameSampler(runner=runner).sample(source, count=1)
+
+    assert len(frames) == 1
+    assert frames[0].position_ratio == 0.5
+    assert calls[1][calls[1].index("-ss") + 1] == "10.000"
+
+
 def test_frame_sampler_rejects_unavailable_source(tmp_path):
     with pytest.raises(VideoFrameSamplingError, match="unavailable"):
         VideoFrameSampler().sample(tmp_path / "missing.mp4")

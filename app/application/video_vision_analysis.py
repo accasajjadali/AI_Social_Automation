@@ -42,18 +42,18 @@ class VideoVisionAnalysisService:
     def __init__(self, engine, sampler) -> None:
         self._engine, self._sampler = engine, sampler
 
-    def analyze(self, source_path, *, channel_context: str, count: int = 3) -> VideoVisionDraft:
+    def analyze(self, source_path, *, channel_context: str, count: int = 1) -> VideoVisionDraft:
         if not isinstance(channel_context, str) or not channel_context.strip():
             raise VideoVisionAnalysisError("Channel context is required for visual analysis.")
         frames = self._sampler.sample(source_path, count=count)
         prompt = (
-            "Analyze these chronological frames from one nature-art social video. "
+            "Analyze this representative middle frame from one nature-art social video. "
             "Return only a JSON object with exactly these keys: summary, hook, title, "
             "description, tags, hashtags, edit_guidance. summary, hook, title, description, "
             "and edit_guidance must be non-empty strings. tags must be an array of 5 to 15 "
             "plain search tags. hashtags must be an array of 3 to 8 strings beginning with #. "
             "Describe only visible evidence; do not invent speech, people, materials, animals, "
-            "or outcomes not supported by the frames. The hook and edit guidance are proposals "
+            "or outcomes not supported by the frame. The hook and edit guidance are proposals "
             "for user review, not instructions to modify the source file. "
             f"Channel context: {channel_context.strip()}"
         )

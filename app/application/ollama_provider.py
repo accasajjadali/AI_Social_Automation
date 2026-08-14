@@ -41,21 +41,27 @@ class OllamaAiProvider:
         )
 
     def complete(self, request: AiRequest) -> AiResponse:
+        vision = bool(request.images)
         payload = {
             "model": self.model,
-            "prompt": request.prompt,
             "stream": False,
             "options": {
                 "temperature": request.temperature,
                 "num_predict": request.max_tokens,
             },
         }
+        if vision:
+            payload["messages"] = [{
+                "role": "user",
+                "content": request.prompt,
+                "images": list(request.images),
+            }]
+        else:
+            payload["prompt"] = request.prompt
         if request.require_json:
             payload["format"] = "json"
-        if request.images:
-            payload["images"] = list(request.images)
         http_request = Request(
-            f"{self.base_url.rstrip('/')}/api/generate",
+            f"{self.base_url.rstrip('/')}/api/{'chat' if vision else 'generate'}",
             data=json.dumps(payload).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
@@ -63,7 +69,7 @@ class OllamaAiProvider:
         try:
             with self._opener(http_request, timeout=self.timeout_seconds) as response:
                 decoded = json.loads(response.read().decode("utf-8"))
-            text = decoded["response"]
+            text = decoded["message"]["content"] if vision else decoded["response"]
             structured = json.loads(text) if request.require_json else None
             if not isinstance(text, str) or not text.strip():
                 raise ValueError

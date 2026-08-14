@@ -27,8 +27,8 @@ ai:
   temperature: 0.2
   max_tokens: 1024
   ollama_base_url: http://127.0.0.1:11434
-  ollama_model: qwen2.5vl:3b
-  ollama_timeout_seconds: 120
+  ollama_model: moondream:latest
+  ollama_timeout_seconds: 600
 youtube_oauth_callback_port: 8765
 credential_key_path: data/secrets/credential.key
 youtube_oauth_scopes:

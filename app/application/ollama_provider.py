@@ -19,7 +19,7 @@ from app.application.ai_engine import (
 class OllamaAiProvider:
     model: str = "qwen2.5vl:3b"
     base_url: str = "http://127.0.0.1:11434"
-    timeout_seconds: float = 120.0
+    timeout_seconds: float = 600.0
     _opener: object = field(default=urlopen, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -45,6 +45,7 @@ class OllamaAiProvider:
         payload = {
             "model": self.model,
             "stream": False,
+            "keep_alive": "30m",
             "options": {
                 "temperature": request.temperature,
                 "num_predict": request.max_tokens,

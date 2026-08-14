@@ -42,7 +42,7 @@ class VideoVisionAnalysisService:
     def __init__(self, engine, sampler) -> None:
         self._engine, self._sampler = engine, sampler
 
-    def analyze(self, source_path, *, channel_context: str, count: int = 6) -> VideoVisionDraft:
+    def analyze(self, source_path, *, channel_context: str, count: int = 3) -> VideoVisionDraft:
         if not isinstance(channel_context, str) or not channel_context.strip():
             raise VideoVisionAnalysisError("Channel context is required for visual analysis.")
         frames = self._sampler.sample(source_path, count=count)
@@ -64,7 +64,7 @@ class VideoVisionAnalysisService:
                 require_json=True,
                 images=tuple(frame.jpeg_base64 for frame in frames),
                 temperature=0.1,
-                max_tokens=1200,
+                max_tokens=600,
             )
             return VideoVisionDraft.from_mapping(dict(response.structured_data or {}))
         except VideoVisionAnalysisError:

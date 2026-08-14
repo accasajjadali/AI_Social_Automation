@@ -32,9 +32,10 @@ def test_ollama_provider_sends_local_structured_vision_request():
     )
 
     sent = json.loads(calls[0][0].data)
-    assert calls[0][1] == 120
+    assert calls[0][1] == 600
     assert calls[0][0].full_url == "http://127.0.0.1:11434/api/chat"
     assert sent["model"] == "qwen2.5vl:3b"
+    assert sent["keep_alive"] == "30m"
     assert sent["format"] == "json"
     assert sent["messages"] == [{
         "role": "user",

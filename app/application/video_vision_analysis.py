@@ -2,18 +2,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import json
+import re
 
 from app.application.ai_engine import AiProviderUnavailableError
 
 
 class VideoVisionAnalysisError(ValueError):
     """Safe local vision-analysis failure."""
-
-
-_METADATA_FIELDS = (
-    "summary", "hook", "title", "description", "tags", "hashtags", "edit_guidance"
-)
 
 
 def _metadata_is_complete(value) -> bool:
@@ -38,18 +33,48 @@ def _metadata_is_complete(value) -> bool:
     )
 
 
-def _merge_metadata(original, repair) -> dict:
-    """Prefer valid repair fields while retaining usable first-pass output."""
-    merged = dict(original) if isinstance(original, dict) else {}
-    if not isinstance(repair, dict):
-        return merged
-    for field in _METADATA_FIELDS:
-        candidate = repair.get(field)
-        if isinstance(candidate, str) and candidate.strip():
-            merged[field] = candidate
-        elif isinstance(candidate, list) and candidate:
-            merged[field] = candidate
-    return merged
+def _single_line(value, *, label: str, maximum: int) -> str:
+    if not isinstance(value, str):
+        return ""
+    for line in value.splitlines():
+        candidate = line.strip().strip("-*# ").strip('"\'')
+        if not candidate:
+            continue
+        if candidate.casefold().startswith(f"{label.casefold()}:"):
+            candidate = candidate.split(":", 1)[1].strip().strip('"\'')
+        if candidate:
+            return candidate[:maximum]
+    return ""
+
+
+def _plain_tags(value, *, maximum: int = 12) -> tuple[str, ...]:
+    if not isinstance(value, str):
+        return ()
+    normalized: list[str] = []
+    for candidate in re.split(r"[,;\n|]+", value):
+        item = re.sub(r"^(?:tags?|keywords?)\s*:\s*", "", candidate.strip(), flags=re.I)
+        item = item.strip().strip("-*# ").strip('"\'')
+        if not item or len(item) > 50:
+            continue
+        if item.casefold() not in {existing.casefold() for existing in normalized}:
+            normalized.append(item)
+        if len(normalized) == maximum:
+            break
+    return tuple(normalized)
+
+
+def _hashtags_from_tags(tags: tuple[str, ...], *, maximum: int = 6) -> tuple[str, ...]:
+    hashtags: list[str] = []
+    for tag in tags:
+        words = re.findall(r"[A-Za-z0-9]+", tag)
+        if not words:
+            continue
+        hashtag = "#" + "".join(word[:1].upper() + word[1:] for word in words)
+        if hashtag.casefold() not in {existing.casefold() for existing in hashtags}:
+            hashtags.append(hashtag)
+        if len(hashtags) == maximum:
+            break
+    return tuple(hashtags)
 
 
 @dataclass(frozen=True)
@@ -148,6 +173,21 @@ class VideoVisionAnalysisService:
     def __init__(self, engine, sampler) -> None:
         self._engine, self._sampler = engine, sampler
 
+    def _plain_suggestion(
+        self, feature: str, prompt: str, *, label: str, maximum: int, max_tokens: int
+    ) -> str:
+        """Return one bounded suggestion without letting a small-model miss erase the draft."""
+        try:
+            response = self._engine.generate(
+                feature,
+                prompt,
+                temperature=0.2,
+                max_tokens=max_tokens,
+            )
+            return _single_line(response.text, label=label, maximum=maximum)
+        except Exception:
+            return ""
+
     def analyze(self, source_path, *, channel_context: str, count: int = 1) -> VideoVisionDraft:
         if not isinstance(channel_context, str) or not channel_context.strip():
             raise VideoVisionAnalysisError("Channel context is required for visual analysis.")
@@ -189,38 +229,60 @@ class VideoVisionAnalysisService:
                 raise VideoVisionAnalysisError(
                     "Local visual analysis returned no observation. Retry the selected video."
                 )
-            response = self._engine.generate(
-                "video_vision_metadata",
-                metadata_prompt.format(observation=observation[:4000]),
-                require_json=True,
-                temperature=0.1,
-                max_tokens=600,
-            )
-            metadata = dict(response.structured_data or {})
-            if not _metadata_is_complete(metadata):
-                repair_prompt = (
-                    "Repair the incomplete metadata draft below. Return only one complete JSON "
-                    "object with exactly these keys: summary, hook, title, description, tags, "
-                    "hashtags, edit_guidance. Create a specific 40-70 character curiosity title "
-                    "and an 8-20 word retention hook, while remaining strictly faithful to the "
-                    "visual observation. Avoid generic wording such as 'Nature Art Process'. "
-                    "Provide 5-15 plain tags and 3-8 hashtags beginning with #. Do not invent "
-                    "objects, materials, actions, or outcomes.\n"
-                    f"Channel context: {channel_context.strip()}\n"
-                    f"<visual_observation>\n{observation[:4000]}\n</visual_observation>\n"
-                    f"<incomplete_draft>\n{json.dumps(metadata, ensure_ascii=True)[:4000]}"
-                    "\n</incomplete_draft>"
-                )
-                repair_response = self._engine.generate(
-                    "video_vision_metadata_repair",
-                    repair_prompt,
+            try:
+                response = self._engine.generate(
+                    "video_vision_metadata",
+                    metadata_prompt.format(observation=observation[:4000]),
                     require_json=True,
-                    temperature=0.2,
-                    max_tokens=700,
+                    temperature=0.1,
+                    max_tokens=600,
                 )
-                metadata = _merge_metadata(
-                    metadata, dict(repair_response.structured_data or {})
+                metadata = dict(response.structured_data or {})
+            except AiProviderUnavailableError:
+                # Moondream may answer a structured request with useful non-JSON text.
+                # The grounded plain-text completion below remains available in that case.
+                metadata = {}
+            if not _metadata_is_complete(metadata):
+                evidence = observation[:4000]
+                title = self._plain_suggestion(
+                    "video_vision_title",
+                    "Write only one specific 40-70 character YouTube Shorts title. Create "
+                    "truthful curiosity around the visible subject, transformation, process, "
+                    "or reveal. Do not use 'Nature Art Process', labels, quotes, emojis, or "
+                    "unsupported claims.\n"
+                    f"Channel: {channel_context.strip()}\nVisual evidence: {evidence}",
+                    label="title",
+                    maximum=70,
+                    max_tokens=60,
                 )
+                hook = self._plain_suggestion(
+                    "video_vision_hook",
+                    "Write only one 8-20 word opening hook for this YouTube Short. Give a "
+                    "truthful reason to watch the visible process or final reveal. Do not use "
+                    "labels, quotes, emojis, or facts absent from the evidence.\n"
+                    f"Visual evidence: {evidence}",
+                    label="hook",
+                    maximum=160,
+                    max_tokens=60,
+                )
+                keyword_text = self._plain_suggestion(
+                    "video_vision_keywords",
+                    "Return only 5-12 relevant YouTube search tags separated by commas. Use "
+                    "specific visible subjects and materials plus the content format. No #, "
+                    "sentences, labels, or unsupported facts.\n"
+                    f"Visual evidence: {evidence}",
+                    label="tags",
+                    maximum=500,
+                    max_tokens=100,
+                )
+                tags = _plain_tags(keyword_text)
+                if title:
+                    metadata["title"] = title
+                if hook:
+                    metadata["hook"] = hook
+                if len(tags) >= 5:
+                    metadata["tags"] = list(tags)
+                    metadata["hashtags"] = list(_hashtags_from_tags(tags))
             return VideoVisionDraft.from_partial_mapping(metadata, observation=observation)
         except VideoVisionAnalysisError:
             raise

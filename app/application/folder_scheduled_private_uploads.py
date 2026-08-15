@@ -123,10 +123,8 @@ class FolderScheduledPrivateUploadService:
         """Upgrade an already verified private mapping to native YouTube scheduling."""
         if confirmed is not True:
             raise FolderScheduledPrivateUploadError("Explicit public-publishing confirmation is required.")
-        private_status = self.status(mapping_id)
-        if not private_status.enabled:
-            # Reuse the exact pilot/account verification performed by enable().
-            self.enable(mapping_id, source_file_id, confirmed=True)
+        # Always revalidate the exact pilot/account selected for this public opt-in.
+        self.enable(mapping_id, source_file_id, confirmed=True)
         mapping = self.routing.get_mapping(self.workspace_id, mapping_id)
         configuration = dict(mapping.configuration)
         settings = dict(configuration.get(_CONFIG_KEY, {}))

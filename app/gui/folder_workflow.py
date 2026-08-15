@@ -30,7 +30,7 @@ class FolderWorkflowPage(QWidget):
         self.render_status = QLabel("Render: not started")
         self.scheduled_status = QLabel("Schedule: not assigned")
         self.pilot_status = QLabel("YouTube pilot: not prepared")
-        self.automatic_status = QLabel("Scheduled private uploads: unavailable")
+        self.automatic_status = QLabel("Scheduled YouTube publishing: unavailable")
         self.summary = QTextEdit(); self.hook = QLineEdit(); self.title = QLineEdit(); self.description = QTextEdit(); self.tags = QLineEdit(); self.hashtags = QLineEdit(); self.edit_guidance = QTextEdit()
         review_form = QFormLayout()
         for label, widget in (("Summary", self.summary), ("Hook", self.hook), ("Title", self.title), ("Description", self.description), ("Tags (comma separated)", self.tags), ("Hashtags (comma separated)", self.hashtags), ("Edit guidance", self.edit_guidance)): review_form.addRow(label, widget)
@@ -95,7 +95,7 @@ class FolderWorkflowPage(QWidget):
         automatic_enabled = bool(automatic and automatic.enabled)
         public_enabled = bool(automatic and getattr(automatic, "public_enabled", False))
         self.automatic_status.setText(
-            "Scheduled private uploads: unavailable"
+            "Scheduled YouTube publishing: unavailable"
             if automatic is None
             else f"Scheduled private uploads: {automatic.message}"
         )
@@ -301,7 +301,9 @@ class FolderWorkflowPage(QWidget):
         self.message.setText(
             error
             or (
-                "Scheduled private uploads enabled for this exact mapping."
+                "Scheduled public publishing enabled for this exact mapping."
+                if getattr(result, "public_enabled", False)
+                else "Scheduled private uploads enabled for this exact mapping."
                 if result.enabled
                 else "Scheduled uploads disabled for this mapping."
             )

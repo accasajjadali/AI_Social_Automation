@@ -2,6 +2,7 @@ from uuid import uuid4
 
 from app.application.folder_routing import FolderAccountMapping, MappingSourceFile, SourceFolder
 from app.application.folder_workflow import FolderWorkflowController, FolderWorkflowError
+from app.application.folder_youtube_pilot import FolderYouTubePilotError
 from app.application.video_vision_analysis import VideoVisionAnalysisError
 from app.database.models import SocialAccount, User, Workspace
 from app.database.session import create_database, create_session_factory
@@ -111,3 +112,17 @@ def test_workflow_transition_requires_approval_and_edits_revoke_it(tmp_path):
     try: controller.start("map-a", "source-a")
     except ValueError: pass
     else: raise AssertionError("edited review retained stale approval")
+
+
+def test_youtube_pilot_preserves_safe_preparation_error(tmp_path):
+    class FailedPilot:
+        def prepare(self, *_args):
+            raise FolderYouTubePilotError(
+                "The connected YouTube channel does not match this mapping."
+            )
+
+    controller, _repo, _scanner = _controller(tmp_path)
+    controller._youtube_pilot = FailedPilot()
+
+    with __import__("pytest").raises(FolderWorkflowError, match="does not match"):
+        controller.prepare_youtube_pilot("map-a", "source-a")

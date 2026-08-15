@@ -11,6 +11,7 @@ from datetime import datetime
 from uuid import uuid4
 
 from app.application.folder_routing import AutomationRunState, FolderAutomationRun, MappingFileState
+from app.application.folder_youtube_pilot import FolderYouTubePilotError
 from app.application.video_vision_analysis import VideoVisionAnalysisError, VideoVisionDraft
 
 
@@ -188,6 +189,8 @@ class FolderWorkflowController:
             raise FolderWorkflowError("Private YouTube pilot preparation is unavailable.")
         try:
             return self._youtube_pilot.prepare(mapping_id, source_file_id)
+        except FolderYouTubePilotError as error:
+            raise FolderWorkflowError(str(error)) from error
         except Exception as error:
             raise FolderWorkflowError(
                 "The private YouTube pilot could not be prepared safely."

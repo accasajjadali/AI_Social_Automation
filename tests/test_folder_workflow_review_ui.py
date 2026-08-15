@@ -7,8 +7,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication
 
 from app.application.video_vision_analysis import VideoVisionDraft
-from app.application.folder_workflow import VideoReview
-from app.gui.folder_workflow import FolderWorkflowPage
+from app.application.folder_workflow import FolderWorkflowError, VideoReview
+from app.gui.folder_workflow import FolderWorkflowPage, _Worker
 
 
 class _Controller:
@@ -158,3 +158,25 @@ def test_local_schedule_can_prepare_one_private_youtube_pilot_without_upload():
     assert not page.pilot_button.isEnabled()
     assert "No credential was read and no upload was started" in page.message.text()
     page.close()
+
+
+def test_worker_displays_only_known_safe_workflow_errors():
+    QApplication.instance() or QApplication([])
+    received = []
+
+    safe = _Worker(lambda: (_ for _ in ()).throw(
+        FolderWorkflowError("Local Ollama rejected the request: compatible detail.")
+    ))
+    safe.signals.done.connect(lambda result, error: received.append((result, error)))
+    safe.run()
+
+    unsafe = _Worker(lambda: (_ for _ in ()).throw(
+        RuntimeError("credential material must stay private")
+    ))
+    unsafe.signals.done.connect(lambda result, error: received.append((result, error)))
+    unsafe.run()
+
+    assert received[0] == (
+        None, "Local Ollama rejected the request: compatible detail."
+    )
+    assert received[1] == (None, "The local workflow action could not be completed.")

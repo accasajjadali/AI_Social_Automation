@@ -121,23 +121,60 @@ def test_vision_analysis_preserves_bounded_safe_provider_error():
 
 def test_partial_moondream_metadata_is_completed_from_visual_observation():
     class PartialEngine:
-        def generate(self, feature, _prompt, **_kwargs):
+        def __init__(self):
+            self.calls = []
+
+        def generate(self, feature, prompt, **kwargs):
+            self.calls.append((feature, prompt, kwargs))
             if feature == "video_vision_observation":
                 return SimpleNamespace(text="Hands arrange colorful leaves into a lion face.")
-            return SimpleNamespace(structured_data={"title": "Colorful Leaf Lion"})
+            if feature == "video_vision_metadata":
+                return SimpleNamespace(structured_data={"title": "Colorful Leaf Lion"})
+            return SimpleNamespace(structured_data={
+                "summary": "Colorful leaves are arranged into a lion face.",
+                "hook": "Watch scattered leaves become a detailed lion face.",
+                "title": "You Won't Believe This Lion Is Made From Leaves",
+                "description": "A leaf-art lion takes shape piece by piece.",
+                "tags": ["leaf art", "lion art", "nature art", "creative process", "shorts"],
+                "hashtags": ["#LeafArt", "#LionArt", "#Shorts"],
+                "edit_guidance": "Open with a detail, then reveal the complete lion.",
+            })
 
-    draft = VideoVisionAnalysisService(PartialEngine(), _Sampler()).analyze(
+    engine = PartialEngine()
+    draft = VideoVisionAnalysisService(engine, _Sampler()).analyze(
         "video.mp4", channel_context="Nature Reveal YouTube", count=3
     )
 
-    assert draft.summary == "Hands arrange colorful leaves into a lion face."
-    assert draft.title == "Colorful Leaf Lion"
-    assert draft.description == draft.summary
-    assert draft.hook
+    assert draft.summary == "Colorful leaves are arranged into a lion face."
+    assert draft.title == "You Won't Believe This Lion Is Made From Leaves"
+    assert draft.hook == "Watch scattered leaves become a detailed lion face."
     assert len(draft.tags) >= 5
     assert len(draft.hashtags) >= 3
     assert all(item.startswith("#") for item in draft.hashtags)
     assert draft.edit_guidance
+    assert [call[0] for call in engine.calls] == [
+        "video_vision_observation", "video_vision_metadata", "video_vision_metadata_repair"
+    ]
+    assert "high-CTR YouTube Shorts metadata editor" in engine.calls[1][1]
+    assert "Colorful Leaf Lion" in engine.calls[2][1]
+    assert "images" not in engine.calls[2][2]
+
+
+def test_incomplete_repair_still_returns_safe_editable_fallback():
+    class IncompleteEngine:
+        def generate(self, feature, _prompt, **_kwargs):
+            if feature == "video_vision_observation":
+                return SimpleNamespace(text="Hands arrange flowers into a small car artwork.")
+            return SimpleNamespace(structured_data={"title": "A Car Made From Flowers"})
+
+    draft = VideoVisionAnalysisService(IncompleteEngine(), _Sampler()).analyze(
+        "video.mp4", channel_context="Nature Reveal YouTube", count=3
+    )
+
+    assert draft.title == "A Car Made From Flowers"
+    assert draft.summary == "Hands arrange flowers into a small car artwork."
+    assert len(draft.tags) >= 5
+    assert len(draft.hashtags) >= 3
 
 
 def test_vision_draft_rejects_unbounded_or_incomplete_metadata():

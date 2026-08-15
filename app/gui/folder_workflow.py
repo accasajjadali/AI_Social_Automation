@@ -1,6 +1,6 @@
 """Responsive, local-only workflow view for one explicit folder mapping."""
 from app.application.folder_workflow import FolderWorkflowError
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget
 
 
@@ -19,20 +19,23 @@ class _Worker(QRunnable):
 
 class FolderWorkflowPage(QWidget):
     def __init__(self, controller):
-        super().__init__(); self.controller = controller; self._active = False
+        super().__init__(); self.controller = controller; self._active = False; self._scheduled_dispatch_active = False
         layout = QVBoxLayout(self); layout.addWidget(QLabel("Folder-to-Publish Workflow"))
         self.mapping = QComboBox(); self.message = QLabel("Select an explicit account and folder mapping."); self.schedule_message = QLabel("Local scheduling is unavailable."); self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(("Video", "Eligibility", "Workflow state", "Safe status"))
-        controls = QHBoxLayout(); self.scan_button = QPushButton("Scan Folder"); self.analyze_button = QPushButton("Analyze Selected Video"); self.approve_button = QPushButton("Approve Draft"); self.render_button = QPushButton("Render Approved Video"); self.schedule_button = QPushButton("Schedule Rendered Video"); self.pilot_button = QPushButton("Prepare Private YouTube Pilot"); self.upload_pilot_button = QPushButton("Upload One Private Pilot"); self.start_button = QPushButton("Continue Approved Workflow"); self.pause_button = QPushButton("Pause"); self.resume_button = QPushButton("Resume"); self.refresh_button = QPushButton("Refresh")
+        controls = QHBoxLayout(); self.scan_button = QPushButton("Scan Folder"); self.analyze_button = QPushButton("Analyze Selected Video"); self.approve_button = QPushButton("Approve Draft"); self.render_button = QPushButton("Render Approved Video"); self.schedule_button = QPushButton("Schedule Rendered Video"); self.pilot_button = QPushButton("Prepare Private YouTube Pilot"); self.upload_pilot_button = QPushButton("Upload One Private Pilot"); self.enable_auto_button = QPushButton("Enable Scheduled Private Uploads"); self.disable_auto_button = QPushButton("Disable Scheduled Uploads"); self.start_button = QPushButton("Continue Approved Workflow"); self.pause_button = QPushButton("Pause"); self.resume_button = QPushButton("Resume"); self.refresh_button = QPushButton("Refresh")
         for button in (self.scan_button, self.analyze_button, self.approve_button, self.render_button, self.schedule_button, self.pilot_button, self.upload_pilot_button, self.start_button, self.pause_button, self.resume_button, self.refresh_button): controls.addWidget(button)
+        automation_controls = QHBoxLayout(); automation_controls.addWidget(self.enable_auto_button); automation_controls.addWidget(self.disable_auto_button); automation_controls.addStretch()
         self.render_status = QLabel("Render: not started")
         self.scheduled_status = QLabel("Schedule: not assigned")
         self.pilot_status = QLabel("YouTube pilot: not prepared")
+        self.automatic_status = QLabel("Scheduled private uploads: unavailable")
         self.summary = QTextEdit(); self.hook = QLineEdit(); self.title = QLineEdit(); self.description = QTextEdit(); self.tags = QLineEdit(); self.hashtags = QLineEdit(); self.edit_guidance = QTextEdit()
         review_form = QFormLayout()
         for label, widget in (("Summary", self.summary), ("Hook", self.hook), ("Title", self.title), ("Description", self.description), ("Tags (comma separated)", self.tags), ("Hashtags (comma separated)", self.hashtags), ("Edit guidance", self.edit_guidance)): review_form.addRow(label, widget)
-        layout.addWidget(self.mapping); layout.addWidget(self.schedule_message); layout.addLayout(controls); layout.addWidget(self.table); layout.addLayout(review_form); layout.addWidget(self.render_status); layout.addWidget(self.scheduled_status); layout.addWidget(self.pilot_status); layout.addWidget(self.message)
-        self.mapping.currentIndexChanged.connect(self.refresh); self.table.itemSelectionChanged.connect(self.load_review); self.scan_button.clicked.connect(lambda: self._run(lambda: self.controller.scan(self._mapping_id()))); self.analyze_button.clicked.connect(self.analyze); self.approve_button.clicked.connect(self.approve); self.render_button.clicked.connect(self.render); self.schedule_button.clicked.connect(self.schedule_rendered); self.pilot_button.clicked.connect(self.prepare_pilot); self.upload_pilot_button.clicked.connect(self.upload_private_pilot); self.start_button.clicked.connect(self.start); self.pause_button.clicked.connect(lambda: self._run(lambda: self.controller.pause(self._mapping_id()))); self.resume_button.clicked.connect(lambda: self._run(lambda: self.controller.resume(self._mapping_id()))); self.refresh_button.clicked.connect(self.reload_mappings); self.reload_mappings()
+        layout.addWidget(self.mapping); layout.addWidget(self.schedule_message); layout.addLayout(controls); layout.addLayout(automation_controls); layout.addWidget(self.table); layout.addLayout(review_form); layout.addWidget(self.render_status); layout.addWidget(self.scheduled_status); layout.addWidget(self.pilot_status); layout.addWidget(self.automatic_status); layout.addWidget(self.message)
+        self.mapping.currentIndexChanged.connect(self.refresh); self.table.itemSelectionChanged.connect(self.load_review); self.scan_button.clicked.connect(lambda: self._run(lambda: self.controller.scan(self._mapping_id()))); self.analyze_button.clicked.connect(self.analyze); self.approve_button.clicked.connect(self.approve); self.render_button.clicked.connect(self.render); self.schedule_button.clicked.connect(self.schedule_rendered); self.pilot_button.clicked.connect(self.prepare_pilot); self.upload_pilot_button.clicked.connect(self.upload_private_pilot); self.enable_auto_button.clicked.connect(self.enable_scheduled_private_uploads); self.disable_auto_button.clicked.connect(self.disable_scheduled_private_uploads); self.start_button.clicked.connect(self.start); self.pause_button.clicked.connect(lambda: self._run(lambda: self.controller.pause(self._mapping_id()))); self.resume_button.clicked.connect(lambda: self._run(lambda: self.controller.resume(self._mapping_id()))); self.refresh_button.clicked.connect(self.reload_mappings)
+        self._scheduled_timer = QTimer(self); self._scheduled_timer.setInterval(30000); self._scheduled_timer.timeout.connect(self.tick_scheduled_private_uploads); self._scheduled_timer.start(); self.reload_mappings()
     def _mapping_id(self): return self.mapping.currentData()
     def reload_mappings(self):
         current=self._mapping_id(); self.mapping.blockSignals(True); self.mapping.clear()
@@ -86,6 +89,20 @@ class FolderWorkflowPage(QWidget):
         ready, reason = readiness(self._mapping_id(), source_id) if callable(readiness) and source_id else (False, "")
         self.upload_pilot_button.setEnabled(bool(ready) and not self._active)
         self.upload_pilot_button.setToolTip(reason)
+        automatic_status = getattr(self.controller, "scheduled_private_upload_status", None)
+        automatic = automatic_status(self._mapping_id()) if callable(automatic_status) else None
+        automatic_enabled = bool(automatic and automatic.enabled)
+        self.automatic_status.setText(
+            "Scheduled private uploads: unavailable"
+            if automatic is None
+            else f"Scheduled private uploads: {automatic.message}"
+        )
+        self.enable_auto_button.setEnabled(
+            bool(pilot and pilot.upload_status == "completed")
+            and not automatic_enabled
+            and not self._active
+        )
+        self.disable_auto_button.setEnabled(automatic_enabled and not self._active)
     def analyze(self):
         source_id = self._source_id()
         if not source_id: self.message.setText("Select a video first."); return
@@ -176,6 +193,68 @@ class FolderWorkflowPage(QWidget):
             or "One private YouTube pilot uploaded and verified. No other video was submitted."
         )
         self.load_review()
+
+    def enable_scheduled_private_uploads(self):
+        source_id = self._source_id()
+        if source_id is None:
+            self.message.setText("Select the verified private pilot video first.")
+            return
+        answer = QMessageBox.question(
+            self,
+            "Enable scheduled private uploads?",
+            "Approved and rendered videos for this exact mapping will upload automatically as PRIVATE at their assigned times while this app and laptop are running. Nothing will be made Public.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            self.message.setText("Scheduled private uploads remain disabled.")
+            return
+        self._run(
+            lambda: self.controller.enable_scheduled_private_uploads(
+                self._mapping_id(), source_id, confirmed=True
+            ),
+            self._automatic_setting_done,
+        )
+
+    def disable_scheduled_private_uploads(self):
+        self._run(
+            lambda: self.controller.disable_scheduled_private_uploads(
+                self._mapping_id()
+            ),
+            self._automatic_setting_done,
+        )
+
+    def _automatic_setting_done(self, result, error):
+        self._active = False
+        self.scan_button.setEnabled(True)
+        self.message.setText(
+            error
+            or (
+                "Scheduled private uploads enabled for this exact mapping."
+                if result.enabled
+                else "Scheduled uploads disabled for this mapping."
+            )
+        )
+        self.load_review()
+
+    def tick_scheduled_private_uploads(self):
+        status_action = getattr(self.controller, "scheduled_private_upload_status", None)
+        status = status_action(self._mapping_id()) if self._mapping_id() and callable(status_action) else None
+        if self._active or self._scheduled_dispatch_active or not status or not status.enabled:
+            return
+        self._scheduled_dispatch_active = True
+        worker = _Worker(self.controller.tick_scheduled_private_uploads)
+        worker.signals.done.connect(self._scheduled_tick_done)
+        self._scheduled_worker = worker
+        QThreadPool.globalInstance().start(worker)
+
+    def _scheduled_tick_done(self, result, error):
+        self._scheduled_dispatch_active = False
+        if error:
+            self.message.setText(error)
+        elif result:
+            self.message.setText(result[-1].message)
+        self.refresh()
 
     def _run(self, action, callback=None, with_progress=False):
         if self._active: return

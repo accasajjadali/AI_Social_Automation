@@ -45,6 +45,9 @@ from app.application.folder_private_pilot_upload import (
     FolderPrivatePilotUploadService,
     build_google_private_pilot_transport,
 )
+from app.application.folder_scheduled_private_uploads import (
+    FolderScheduledPrivateUploadService,
+)
 from app.application.folder_mappings import FolderMappingsService
 from app.application.folder_scanner import FolderScanService
 from app.application.folder_workflow import FolderWorkflowController
@@ -198,6 +201,14 @@ def build_desktop_runtime(
             uploads=services.youtube_uploads,
             transport=build_google_private_pilot_transport(),
         )
+        scheduled_private_uploads = FolderScheduledPrivateUploadService(
+            workspace_id=workspace.id,
+            routing=routing_repository,
+            preparation=youtube_pilot,
+            uploader=private_pilot_upload,
+            render_scheduler=render_scheduler,
+            now=lambda: datetime.now(timezone.utc),
+        )
         folder_workflow = FolderWorkflowController(
             routing_repository,
             folder_mappings.scanner,
@@ -209,6 +220,7 @@ def build_desktop_runtime(
             render_scheduler=render_scheduler,
             youtube_pilot=youtube_pilot,
             private_pilot_upload=private_pilot_upload,
+            scheduled_private_uploads=scheduled_private_uploads,
         )
         database_path = Path(settings.database_url.removeprefix("sqlite:///"))
         operations = OperationsController(

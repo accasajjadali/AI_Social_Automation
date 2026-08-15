@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from app.application.video_vision_analysis import VideoVisionDraft
 from app.application.folder_workflow import FolderWorkflowError, VideoReview
@@ -19,6 +19,7 @@ class _Controller:
             ("#One", "#Two", "#Three"), "Guidance",
         ))
         self.approved_values = None
+        self.automatic_enabled = False
 
     def mappings(self):
         return (SimpleNamespace(id="mapping", platform=SimpleNamespace(value="youtube"), destination_identity="channel"),)
@@ -64,6 +65,23 @@ class _Controller:
     def prepare_youtube_pilot(self, mapping_id, source_id):
         self.pilot_state = SimpleNamespace(upload_status="pending", title="Private pilot title")
         return self.pilot_state
+
+    def scheduled_private_upload_status(self, mapping_id):
+        return SimpleNamespace(
+            enabled=self.automatic_enabled,
+            message=("Enabled as PRIVATE." if self.automatic_enabled else "Disabled."),
+        )
+
+    def enable_scheduled_private_uploads(self, mapping_id, source_id, *, confirmed):
+        assert confirmed is True
+        self.automatic_enabled = True
+        return self.scheduled_private_upload_status(mapping_id)
+
+    def disable_scheduled_private_uploads(self, mapping_id):
+        self.automatic_enabled = False
+        return self.scheduled_private_upload_status(mapping_id)
+
+    def tick_scheduled_private_uploads(self): return ()
 
 
 def test_review_fields_are_editable_and_explicit_approval_enables_continue():
@@ -180,3 +198,33 @@ def test_worker_displays_only_known_safe_workflow_errors():
         None, "Local Ollama rejected the request: compatible detail."
     )
     assert received[1] == (None, "The local workflow action could not be completed.")
+
+
+def test_verified_pilot_can_explicitly_enable_private_scheduled_uploads(monkeypatch):
+    QApplication.instance() or QApplication([])
+    controller = _Controller()
+    controller.pilot_state = SimpleNamespace(
+        upload_status="completed", title="Verified private pilot"
+    )
+    page = FolderWorkflowPage(controller)
+    page.table.selectRow(0)
+    page.load_review()
+    assert page.enable_auto_button.isEnabled()
+
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda *_args, **_kwargs: QMessageBox.StandardButton.Yes,
+    )
+    def run_now(action, callback=None, with_progress=False):
+        result = action()
+        (callback or page._done)(result, None)
+    page._run = run_now
+
+    page.enable_scheduled_private_uploads()
+
+    assert controller.automatic_enabled
+    assert "enabled" in page.automatic_status.text().lower()
+    assert "private" in page.message.text().lower()
+    assert page.disable_auto_button.isEnabled()
+    page.close()

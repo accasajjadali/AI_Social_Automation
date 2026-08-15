@@ -80,6 +80,10 @@ class FolderWorkflowController:
             raise FolderWorkflowError("Approve the reviewed video draft before continuing.")
         active = next((run for run in self._routing.list_runs(self._workspace_id, mapping_id) if run.state in {AutomationRunState.CREATED, AutomationRunState.RUNNING}), None)
         if active is not None:
+            if source.state in {MappingFileState.DISCOVERED, MappingFileState.FAILED}:
+                self._routing.transition_source_file(
+                    self._workspace_id, source.id, MappingFileState.QUEUED
+                )
             return active
         if source.state not in {MappingFileState.DISCOVERED, MappingFileState.FAILED}:
             raise FolderWorkflowError("This video cannot be started from its current state.")

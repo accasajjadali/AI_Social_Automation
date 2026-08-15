@@ -126,3 +126,25 @@ def test_youtube_pilot_preserves_safe_preparation_error(tmp_path):
 
     with __import__("pytest").raises(FolderWorkflowError, match="does not match"):
         controller.prepare_youtube_pilot("map-a", "source-a")
+
+
+def test_active_mapping_run_queues_another_approved_source(tmp_path):
+    controller, repo, _scanner = _controller(tmp_path, vision=_Vision())
+    _approve(controller)
+    active = controller.start("map-a", "source-a")
+    repo.get_or_create_source_file(
+        MappingSourceFile(
+            "source-a-2", "workspace", "map-a", "fingerprint-2",
+            str(tmp_path / "a-2.mp4"),
+        )
+    )
+    _approve(controller, "map-a", "source-a-2")
+
+    reused = controller.start("map-a", "source-a-2")
+
+    assert reused.id == active.id
+    source = next(
+        item for item in repo.list_source_files("workspace", "map-a")
+        if item.id == "source-a-2"
+    )
+    assert source.state.value == "queued"

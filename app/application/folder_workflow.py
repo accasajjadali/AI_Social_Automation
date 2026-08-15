@@ -11,6 +11,7 @@ from datetime import datetime
 from uuid import uuid4
 
 from app.application.folder_routing import AutomationRunState, FolderAutomationRun, MappingFileState
+from app.application.folder_scheduled_private_uploads import FolderScheduledPrivateUploadError
 from app.application.folder_youtube_pilot import FolderYouTubePilotError
 from app.application.video_vision_analysis import VideoVisionAnalysisError, VideoVisionDraft
 
@@ -41,7 +42,7 @@ class VideoReview:
 class FolderWorkflowController:
     """One mapping at a time; repeated starts reuse one local active run."""
 
-    def __init__(self, routing, scanner, workspace_id: str, processor=None, slot_planner=None, vision_analysis=None, reviews=None, approved_renderer=None, render_scheduler=None, youtube_pilot=None, private_pilot_upload=None):
+    def __init__(self, routing, scanner, workspace_id: str, processor=None, slot_planner=None, vision_analysis=None, reviews=None, approved_renderer=None, render_scheduler=None, youtube_pilot=None, private_pilot_upload=None, scheduled_private_uploads=None):
         self._routing, self._scanner, self._workspace_id, self._processor = routing, scanner, workspace_id, processor
         self._slot_planner = slot_planner
         self._vision_analysis = vision_analysis
@@ -50,6 +51,7 @@ class FolderWorkflowController:
         self._render_scheduler = render_scheduler
         self._youtube_pilot = youtube_pilot
         self._private_pilot_upload = private_pilot_upload
+        self._scheduled_private_uploads = scheduled_private_uploads
 
     def mappings(self):
         return self._routing.list_mappings(self._workspace_id)
@@ -231,6 +233,50 @@ class FolderWorkflowController:
         except Exception as error:
             raise FolderWorkflowError(
                 "The private YouTube pilot did not complete safely. Review its status before any retry."
+            ) from error
+
+    def scheduled_private_upload_status(self, mapping_id: str):
+        if self._scheduled_private_uploads is None:
+            return None
+        return self._scheduled_private_uploads.status(mapping_id)
+
+    def enable_scheduled_private_uploads(
+        self, mapping_id: str, source_file_id: str, *, confirmed: bool
+    ):
+        self._selection(mapping_id, source_file_id)
+        if self._scheduled_private_uploads is None:
+            raise FolderWorkflowError("Scheduled private YouTube uploads are unavailable.")
+        try:
+            return self._scheduled_private_uploads.enable(
+                mapping_id, source_file_id, confirmed=confirmed
+            )
+        except FolderScheduledPrivateUploadError as error:
+            raise FolderWorkflowError(str(error)) from error
+        except Exception as error:
+            raise FolderWorkflowError(
+                "Scheduled private YouTube uploads could not be enabled safely."
+            ) from error
+
+    def disable_scheduled_private_uploads(self, mapping_id: str):
+        if self._scheduled_private_uploads is None:
+            raise FolderWorkflowError("Scheduled private YouTube uploads are unavailable.")
+        try:
+            return self._scheduled_private_uploads.disable(mapping_id)
+        except FolderScheduledPrivateUploadError as error:
+            raise FolderWorkflowError(str(error)) from error
+        except Exception as error:
+            raise FolderWorkflowError(
+                "Scheduled private YouTube uploads could not be disabled safely."
+            ) from error
+
+    def tick_scheduled_private_uploads(self):
+        if self._scheduled_private_uploads is None:
+            return ()
+        try:
+            return self._scheduled_private_uploads.tick()
+        except Exception as error:
+            raise FolderWorkflowError(
+                "Scheduled private YouTube processing did not complete safely."
             ) from error
 
     @staticmethod

@@ -123,4 +123,6 @@ def test_bootstrap_connects_folder_vision_to_efficient_ollama(tmp_path):
     assert workflow._youtube_pilot.uploads is runtime.services.youtube_uploads
     assert workflow._private_pilot_upload.__class__.__name__ == "FolderPrivatePilotUploadService"
     assert workflow._private_pilot_upload.transport.__class__.__name__ == "GoogleApiYouTubeTransport"
+    assert workflow._scheduled_private_uploads.__class__.__name__ == "FolderScheduledPrivateUploadService"
+    assert workflow._scheduled_private_uploads.uploader is workflow._private_pilot_upload
     assert runtime.application.publishing.orchestrator.allow_dispatch is False

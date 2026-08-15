@@ -96,7 +96,9 @@ class LocalMetaAuthorizationRunner:
 
     @property
     def redirect_uri(self) -> str:
-        return f"http://127.0.0.1:{self.callback_port}/meta-oauth/callback"
+        # Meta permits HTTP only for the localhost development hostname.  The
+        # listener still binds to the loopback interface below.
+        return f"http://localhost:{self.callback_port}/meta-oauth/callback"
 
     def authorize(self, configuration: MetaOAuthConfiguration, scopes: tuple[str, ...], state: str) -> str:
         result: dict[str, str] = {}

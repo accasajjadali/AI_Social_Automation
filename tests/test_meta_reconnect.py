@@ -27,7 +27,7 @@ class Connections:
 
 
 class Runner:
-    redirect_uri = "http://127.0.0.1:8766/meta-oauth/callback"
+    redirect_uri = "http://localhost:8766/meta-oauth/callback"
     def __init__(self): self.calls = []
     def authorize(self, configuration, scopes, state):
         self.calls.append((configuration, scopes, state)); return "authorization-code"

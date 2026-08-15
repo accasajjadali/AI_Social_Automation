@@ -203,6 +203,21 @@ def test_invalid_structured_json_uses_plain_grounded_suggestions():
     assert draft.hashtags[0] == "#FlowerArt"
 
 
+def test_missing_text_model_is_reported_instead_of_returning_generic_copy():
+    class MissingTextModelEngine:
+        def generate(self, feature, _prompt, **_kwargs):
+            if feature == "video_vision_observation":
+                return SimpleNamespace(text="Hands arrange flowers into a small car artwork.")
+            raise AiProviderUnavailableError(
+                "Local Ollama rejected the generation request: model qwen2.5:1.5b not found."
+            )
+
+    with pytest.raises(VideoVisionAnalysisError, match="qwen2.5:1.5b not found"):
+        VideoVisionAnalysisService(MissingTextModelEngine(), _Sampler()).analyze(
+            "video.mp4", channel_context="Nature Reveal YouTube", count=3
+        )
+
+
 def test_vision_draft_rejects_unbounded_or_incomplete_metadata():
     with pytest.raises(ValueError):
         VideoVisionDraft.from_mapping({"title": "Only a title"})

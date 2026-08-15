@@ -84,7 +84,8 @@ class FolderYouTubePilotPreparationService:
             or account.id != mapping.account_id
             or account.account_identifier != mapping.destination_identity
             or account.status != "connected"
-            or account.channel_id != mapping.destination_identity
+            or not isinstance(account.channel_id, str)
+            or not account.channel_id.strip()
         ):
             raise FolderYouTubePilotError(
                 "The connected YouTube channel does not match this mapping."

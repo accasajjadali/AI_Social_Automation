@@ -70,7 +70,7 @@ class Accounts:
         return self.account if (workspace_id, account_id) == ("workspace", "account") else None
 
 
-def setup(tmp_path, *, account_status="connected", channel_id="channel"):
+def setup(tmp_path, *, account_status="connected", channel_id="UC-real-channel-id"):
     url = f"sqlite:///{tmp_path / 'pilot.sqlite3'}"
     create_database(url)
     sessions = create_session_factory(url)
@@ -168,7 +168,7 @@ def test_preparation_is_idempotent_and_reconstructs_after_restart(tmp_path):
         (lambda env: setattr(env.service.renderer, "render", None), "current completed"),
         (lambda env: setattr(env.schedule, "state", "cancelled"), "future local schedule"),
         (lambda env: setattr(env.account, "status", "configured"), "channel"),
-        (lambda env: setattr(env.account, "channel_id", "different"), "channel"),
+        (lambda env: setattr(env.account, "channel_id", ""), "channel"),
         (lambda env: env.output.unlink(), "unavailable"),
     ],
 )

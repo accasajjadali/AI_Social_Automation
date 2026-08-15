@@ -229,6 +229,7 @@ class VideoVisionAnalysisService:
                 raise VideoVisionAnalysisError(
                     "Local visual analysis returned no observation. Retry the selected video."
                 )
+            metadata_error = None
             try:
                 response = self._engine.generate(
                     "video_vision_metadata",
@@ -238,9 +239,10 @@ class VideoVisionAnalysisService:
                     max_tokens=600,
                 )
                 metadata = dict(response.structured_data or {})
-            except AiProviderUnavailableError:
+            except AiProviderUnavailableError as error:
                 # Moondream may answer a structured request with useful non-JSON text.
                 # The grounded plain-text completion below remains available in that case.
+                metadata_error = error
                 metadata = {}
             if not _metadata_is_complete(metadata):
                 evidence = observation[:4000]
@@ -283,6 +285,10 @@ class VideoVisionAnalysisService:
                 if len(tags) >= 5:
                     metadata["tags"] = list(tags)
                     metadata["hashtags"] = list(_hashtags_from_tags(tags))
+                if not title and not hook and len(tags) < 5 and metadata_error is not None:
+                    # A missing text model must remain actionable instead of silently
+                    # degrading back to generic placeholders.
+                    raise metadata_error
             return VideoVisionDraft.from_partial_mapping(metadata, observation=observation)
         except VideoVisionAnalysisError:
             raise

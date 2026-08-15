@@ -19,6 +19,7 @@ from app.application.ai_engine import (
 @dataclass(frozen=True)
 class OllamaAiProvider:
     model: str = "moondream:latest"
+    text_model: str = "qwen2.5:1.5b"
     base_url: str = "http://127.0.0.1:11434"
     timeout_seconds: float = 600.0
     _opener: object = field(default=urlopen, repr=False, compare=False)
@@ -27,14 +28,14 @@ class OllamaAiProvider:
         parsed = urlparse(self.base_url)
         if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
             raise ValueError("Ollama must use a local loopback HTTP address.")
-        if not self.model.strip() or self.timeout_seconds <= 0:
-            raise ValueError("Ollama model and timeout are required.")
+        if not self.model.strip() or not self.text_model.strip() or self.timeout_seconds <= 0:
+            raise ValueError("Ollama vision model, text model, and timeout are required.")
 
     @property
     def status(self) -> AiProviderStatus:
         return AiProviderStatus(
             "ollama",
-            f"Ollama (local: {self.model})",
+            f"Ollama (local: vision={self.model}, text={self.text_model})",
             AiCapabilities(chat=True, structured_json=True, vision=True),
             True,
             True,
@@ -44,7 +45,7 @@ class OllamaAiProvider:
     def complete(self, request: AiRequest) -> AiResponse:
         vision = bool(request.images)
         payload = {
-            "model": self.model,
+            "model": self.model if vision else self.text_model,
             "stream": False,
             "keep_alive": "30m",
             "options": {

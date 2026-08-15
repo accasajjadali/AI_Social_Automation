@@ -66,8 +66,31 @@ def test_ollama_text_request_keeps_generate_endpoint():
         "app.application.ai_engine", fromlist=["AiRequest"]
     ).AiRequest("text", "hello"))
     assert calls[0].full_url.endswith("/api/generate")
-    assert json.loads(calls[0].data)["prompt"] == "hello"
+    sent = json.loads(calls[0].data)
+    assert sent["prompt"] == "hello"
+    assert sent["model"] == "qwen2.5:1.5b"
     assert response.text == "ready"
+
+
+def test_ollama_provider_uses_separate_vision_and_text_models():
+    calls = []
+    def opener(request, timeout):
+        calls.append(json.loads(request.data))
+        return _Response({"response": "ready"})
+
+    provider = OllamaAiProvider(
+        model="moondream:latest", text_model="qwen2.5:1.5b", _opener=opener
+    )
+    request_type = __import__(
+        "app.application.ai_engine", fromlist=["AiRequest"]
+    ).AiRequest
+
+    provider.complete(request_type("vision", "describe", images=("ZmFrZQ==",)))
+    provider.complete(request_type("title", "write a title"))
+
+    assert [call["model"] for call in calls] == [
+        "moondream:latest", "qwen2.5:1.5b"
+    ]
 
 
 def test_ollama_provider_preserves_bounded_local_http_error_detail():

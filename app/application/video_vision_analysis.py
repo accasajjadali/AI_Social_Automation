@@ -39,6 +39,68 @@ class VideoVisionDraft:
         return cls(*(value[field].strip() for field in text_fields[:4]), lists[0], lists[1],
                    value["edit_guidance"].strip())
 
+    @classmethod
+    def from_partial_mapping(cls, value, *, observation: str) -> "VideoVisionDraft":
+        """Complete small-model output without inventing new visual evidence."""
+        if not isinstance(value, dict):
+            value = {}
+        if not isinstance(observation, str) or not observation.strip():
+            raise VideoVisionAnalysisError("Local visual analysis returned no observation.")
+        visible = observation.strip()[:2000]
+
+        def text(field: str, fallback: str, maximum: int) -> str:
+            candidate = value.get(field)
+            return (candidate.strip() if isinstance(candidate, str) and candidate.strip() else fallback)[:maximum]
+
+        def items(field: str, fallback: tuple[str, ...], maximum: int, minimum: int, *, hashtag: bool = False) -> tuple[str, ...]:
+            supplied = value.get(field)
+            candidates = supplied if isinstance(supplied, list) else []
+            normalized: list[str] = []
+            for candidate in candidates:
+                if not isinstance(candidate, str) or not candidate.strip():
+                    continue
+                item = candidate.strip()
+                if hashtag and not item.startswith("#"):
+                    item = f"#{item.lstrip('#')}"
+                if item.casefold() not in {existing.casefold() for existing in normalized}:
+                    normalized.append(item)
+                if len(normalized) == maximum:
+                    break
+            for candidate in fallback:
+                if len(normalized) >= minimum:
+                    break
+                item = candidate if not hashtag or candidate.startswith("#") else f"#{candidate}"
+                if item.casefold() not in {existing.casefold() for existing in normalized}:
+                    normalized.append(item)
+            if len(normalized) < minimum:
+                raise VideoVisionAnalysisError("Local visual analysis returned invalid metadata.")
+            return tuple(normalized)
+
+        return cls(
+            text("summary", visible, 1200),
+            text("hook", "See what is visible in this nature-art moment.", 240),
+            text("title", "Nature Art Process", 160),
+            text("description", visible, 2000),
+            items(
+                "tags",
+                ("nature art", "creative process", "visual art", "handmade art", "short video"),
+                15,
+                5,
+            ),
+            items(
+                "hashtags",
+                ("#NatureArt", "#CreativeProcess", "#VisualArt"),
+                8,
+                3,
+                hashtag=True,
+            ),
+            text(
+                "edit_guidance",
+                "Keep every edit consistent with the visible source and review the opening frame.",
+                1200,
+            ),
+        )
+
 
 class VideoVisionAnalysisService:
     def __init__(self, engine, sampler) -> None:
@@ -86,7 +148,9 @@ class VideoVisionAnalysisService:
                 temperature=0.1,
                 max_tokens=600,
             )
-            return VideoVisionDraft.from_mapping(dict(response.structured_data or {}))
+            return VideoVisionDraft.from_partial_mapping(
+                dict(response.structured_data or {}), observation=observation
+            )
         except VideoVisionAnalysisError:
             raise
         except AiProviderUnavailableError as error:

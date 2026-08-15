@@ -119,6 +119,27 @@ def test_vision_analysis_preserves_bounded_safe_provider_error():
         )
 
 
+def test_partial_moondream_metadata_is_completed_from_visual_observation():
+    class PartialEngine:
+        def generate(self, feature, _prompt, **_kwargs):
+            if feature == "video_vision_observation":
+                return SimpleNamespace(text="Hands arrange colorful leaves into a lion face.")
+            return SimpleNamespace(structured_data={"title": "Colorful Leaf Lion"})
+
+    draft = VideoVisionAnalysisService(PartialEngine(), _Sampler()).analyze(
+        "video.mp4", channel_context="Nature Reveal YouTube", count=3
+    )
+
+    assert draft.summary == "Hands arrange colorful leaves into a lion face."
+    assert draft.title == "Colorful Leaf Lion"
+    assert draft.description == draft.summary
+    assert draft.hook
+    assert len(draft.tags) >= 5
+    assert len(draft.hashtags) >= 3
+    assert all(item.startswith("#") for item in draft.hashtags)
+    assert draft.edit_guidance
+
+
 def test_vision_draft_rejects_unbounded_or_incomplete_metadata():
     with pytest.raises(ValueError):
         VideoVisionDraft.from_mapping({"title": "Only a title"})

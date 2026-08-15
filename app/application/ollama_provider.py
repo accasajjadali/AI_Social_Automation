@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from urllib.error import HTTPError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
@@ -51,18 +52,15 @@ class OllamaAiProvider:
                 "num_predict": request.max_tokens,
             },
         }
+        payload["prompt"] = request.prompt
         if vision:
-            payload["messages"] = [{
-                "role": "user",
-                "content": request.prompt,
-                "images": list(request.images),
-            }]
-        else:
-            payload["prompt"] = request.prompt
+            # Ollama's generate endpoint is the widest-compatible vision
+            # transport, including Moondream builds that reject images on chat.
+            payload["images"] = list(request.images)
         if request.require_json:
             payload["format"] = "json"
         http_request = Request(
-            f"{self.base_url.rstrip('/')}/api/{'chat' if vision else 'generate'}",
+            f"{self.base_url.rstrip('/')}/api/generate",
             data=json.dumps(payload).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
@@ -70,13 +68,24 @@ class OllamaAiProvider:
         try:
             with self._opener(http_request, timeout=self.timeout_seconds) as response:
                 decoded = json.loads(response.read().decode("utf-8"))
-            text = decoded["message"]["content"] if vision else decoded["response"]
+            text = decoded["response"]
             structured = json.loads(text) if request.require_json else None
             if not isinstance(text, str) or not text.strip():
                 raise ValueError
             if request.require_json and not isinstance(structured, dict):
                 raise ValueError
             return AiResponse("ollama", text, structured)
+        except HTTPError as error:
+            detail = "request rejected"
+            try:
+                body = json.loads(error.read().decode("utf-8"))
+                if isinstance(body.get("error"), str) and body["error"].strip():
+                    detail = body["error"].strip()[:240]
+            except Exception:
+                pass
+            raise AiProviderUnavailableError(
+                f"Local Ollama rejected the generation request: {detail}."
+            ) from error
         except Exception as error:
             raise AiProviderUnavailableError(
                 "Local Ollama generation did not complete. Confirm Ollama is running and the configured model is installed."

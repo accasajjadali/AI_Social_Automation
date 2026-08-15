@@ -1,4 +1,6 @@
+import io
 import json
+from urllib.error import HTTPError
 
 import pytest
 
@@ -17,7 +19,7 @@ def test_ollama_provider_sends_local_structured_vision_request():
     calls = []
     def opener(request, timeout):
         calls.append((request, timeout))
-        return _Response({"message": {"role": "assistant", "content": '{"values":{"titles":["Nature reveal"]},"warnings":[]}'}})
+        return _Response({"response": '{"values":{"titles":["Nature reveal"]},"warnings":[]}'})
     provider = OllamaAiProvider(model="qwen2.5vl:3b", _opener=opener)
     engine = AiEngine.offline_default(
         default_provider_id="ollama",
@@ -33,16 +35,13 @@ def test_ollama_provider_sends_local_structured_vision_request():
 
     sent = json.loads(calls[0][0].data)
     assert calls[0][1] == 600
-    assert calls[0][0].full_url == "http://127.0.0.1:11434/api/chat"
+    assert calls[0][0].full_url == "http://127.0.0.1:11434/api/generate"
     assert sent["model"] == "qwen2.5vl:3b"
     assert sent["keep_alive"] == "30m"
     assert sent["format"] == "json"
-    assert sent["messages"] == [{
-        "role": "user",
-        "content": "Return JSON metadata.",
-        "images": ["ZmFrZS1pbWFnZQ=="],
-    }]
-    assert "prompt" not in sent and "images" not in sent
+    assert sent["prompt"] == "Return JSON metadata."
+    assert sent["images"] == ["ZmFrZS1pbWFnZQ=="]
+    assert "messages" not in sent
     assert response.structured_data["values"]["titles"] == ["Nature reveal"]
 
 
@@ -69,3 +68,24 @@ def test_ollama_text_request_keeps_generate_endpoint():
     assert calls[0].full_url.endswith("/api/generate")
     assert json.loads(calls[0].data)["prompt"] == "hello"
     assert response.text == "ready"
+
+
+def test_ollama_provider_preserves_bounded_local_http_error_detail():
+    def opener(request, timeout):
+        raise HTTPError(
+            request.full_url,
+            400,
+            "Bad Request",
+            {},
+            io.BytesIO(b'{"error":"this model does not support chat"}'),
+        )
+
+    provider = OllamaAiProvider(_opener=opener)
+
+    with pytest.raises(
+        AiProviderUnavailableError,
+        match="this model does not support chat",
+    ):
+        provider.complete(__import__(
+            "app.application.ai_engine", fromlist=["AiRequest"]
+        ).AiRequest("vision", "describe", images=("ZmFrZQ==",)))

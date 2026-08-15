@@ -10,6 +10,7 @@ from app.application.composition import ApplicationContainer, compose_applicatio
 from app.application.account_connections import AccountConnectionController, ConfiguredPublishingAccount
 from app.application.credential_onboarding import CredentialOnboardingService
 from app.application.youtube_reconnect import YouTubeOAuthReconnectService
+from app.application.meta_reconnect import MetaOAuthReconnectService
 from app.application.publishing_orchestrator import PublishingOrchestrator
 from app.application.publishing_policy import PublishingPreflightService
 from app.application.publishing_queue import PublishingQueueService
@@ -103,13 +104,23 @@ def build_desktop_runtime(
             existing = connection_repository.get(workspace.id, account.id)
             configured_accounts.append(ConfiguredPublishingAccount(reference, CredentialReference(existing.credential_id if existing else f"desktop-{account.id}", reference)))
         onboarding = CredentialOnboardingService(workspace_id=workspace.id, repository=connection_repository, credentials=credential_provider)
-        reconnect = YouTubeOAuthReconnectService(
+        youtube_reconnect = YouTubeOAuthReconnectService(
             workspace_id=workspace.id, onboarding=onboarding, accounts=services.accounts,
             scopes=settings.youtube_oauth_scopes, callback_port=settings.youtube_oauth_callback_port,
         )
+        meta_reconnect = MetaOAuthReconnectService(
+            workspace_id=workspace.id, onboarding=onboarding, accounts=services.accounts,
+            callback_port=settings.meta_oauth_callback_port,
+        )
+        def reconnect_account(account, credential_id, configuration):
+            if account.platform is PublishingPlatform.YOUTUBE:
+                return youtube_reconnect.reconnect(account, credential_id, configuration)
+            if account.platform in {PublishingPlatform.FACEBOOK, PublishingPlatform.INSTAGRAM}:
+                return meta_reconnect.reconnect(account, credential_id, configuration)
+            raise ValueError("This platform connection flow is unavailable.")
         connections = AccountConnectionController(
             tuple(configured_accounts), availability=credential_provider, removal=credential_provider,
-            adapters={}, onboarding=onboarding, reconnect=reconnect.reconnect,
+            adapters={}, onboarding=onboarding, reconnect=reconnect_account,
         )
         preflight = PublishingPreflightService(
             workspace_id=workspace.id,

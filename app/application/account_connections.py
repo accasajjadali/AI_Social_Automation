@@ -135,7 +135,7 @@ class AccountConnectionController:
         if self._disposed or configured is None:
             return self._failure("Could not reconnect account", "Account is unavailable.")
         if self._reconnect is None:
-            return self._failure("Could not reconnect account", "YouTube reconnect is unavailable.")
+            return self._failure("Could not reconnect account", "Account reconnect is unavailable.")
         try:
             self._reconnect(configured.account, configured.credential.credential_id, client_configuration)
             return self.refresh()

@@ -1,4 +1,5 @@
 """Responsive, local-only workflow view for one explicit folder mapping."""
+from app.application.folder_workflow import FolderWorkflowError
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 from PySide6.QtWidgets import QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget
 
@@ -12,6 +13,7 @@ class _Worker(QRunnable):
     def __init__(self, action, with_progress=False): super().__init__(); self.action = action; self.with_progress = with_progress; self.signals = _Signals()
     def run(self):
         try: self.signals.done.emit(self.action(self.signals.progress.emit) if self.with_progress else self.action(), None)
+        except FolderWorkflowError as error: self.signals.done.emit(None, str(error))
         except Exception: self.signals.done.emit(None, "The local workflow action could not be completed.")
 
 

@@ -1,7 +1,8 @@
 from uuid import uuid4
 
 from app.application.folder_routing import FolderAccountMapping, MappingSourceFile, SourceFolder
-from app.application.folder_workflow import FolderWorkflowController
+from app.application.folder_workflow import FolderWorkflowController, FolderWorkflowError
+from app.application.video_vision_analysis import VideoVisionAnalysisError
 from app.database.models import SocialAccount, User, Workspace
 from app.database.session import create_database, create_session_factory
 from app.domain.publishing import PublishingPlatform
@@ -80,6 +81,19 @@ def test_analysis_is_selected_source_only_and_does_not_change_source_or_workflow
     assert source_path.read_bytes() == b"unchanged source"
     assert repo.list_source_files("workspace", "map-a")[0].state.value == "discovered"
     assert repo.list_runs("workspace", "map-a") == ()
+
+
+def test_analysis_preserves_only_safe_video_analysis_error(tmp_path):
+    class FailedVision:
+        def analyze(self, *_args, **_kwargs):
+            raise VideoVisionAnalysisError(
+                "Local Ollama rejected the generation request: model runner failed."
+            )
+
+    controller, _repo, _scanner = _controller(tmp_path, vision=FailedVision())
+
+    with __import__("pytest").raises(FolderWorkflowError, match="model runner failed"):
+        controller.analyze("map-a", "source-a")
 
 
 def test_workflow_transition_requires_approval_and_edits_revoke_it(tmp_path):

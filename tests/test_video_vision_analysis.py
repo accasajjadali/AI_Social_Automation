@@ -5,8 +5,13 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.application.ai_engine import AiProviderUnavailableError
 from app.application.video_frame_sampling import VideoFrameSampler, VideoFrameSamplingError
-from app.application.video_vision_analysis import VideoVisionAnalysisService, VideoVisionDraft
+from app.application.video_vision_analysis import (
+    VideoVisionAnalysisError,
+    VideoVisionAnalysisService,
+    VideoVisionDraft,
+)
 
 
 def test_frame_sampler_uses_bounded_argument_lists_and_removes_temporaries(tmp_path):
@@ -63,10 +68,18 @@ class _Sampler:
 
 
 class _Engine:
+    def __init__(self):
+        self.calls = []
+
     def generate(self, feature, prompt, **kwargs):
+        self.calls.append((feature, prompt, kwargs))
+        if feature == "video_vision_observation":
+            assert "Do not return JSON or metadata" in prompt
+            assert kwargs["images"] == ("frame-0", "frame-1", "frame-2")
+            return SimpleNamespace(text="Hands assemble a lion from leaves.")
         assert feature == "video_vision_metadata"
-        assert "do not invent" in prompt
-        assert kwargs["images"] == ("frame-0", "frame-1", "frame-2")
+        assert "Hands assemble a lion from leaves." in prompt
+        assert "images" not in kwargs
         assert kwargs["require_json"] is True
         return SimpleNamespace(structured_data={
             "summary": "Hands assemble a lion from leaves.",
@@ -80,13 +93,30 @@ class _Engine:
 
 
 def test_vision_analysis_returns_reviewable_metadata_without_mutating_source():
-    draft = VideoVisionAnalysisService(_Engine(), _Sampler()).analyze(
+    engine = _Engine()
+    draft = VideoVisionAnalysisService(engine, _Sampler()).analyze(
         "video.mp4", channel_context="Nature Reveal YouTube", count=3
     )
     assert draft.title == "A Lion Made From Leaves"
     assert draft.hook.startswith("Watch")
     assert draft.tags[-1] == "shorts"
     assert draft.hashtags == ("#NatureArt", "#LeafArt", "#Shorts")
+    assert [call[0] for call in engine.calls] == [
+        "video_vision_observation", "video_vision_metadata"
+    ]
+
+
+def test_vision_analysis_preserves_bounded_safe_provider_error():
+    class FailedEngine:
+        def generate(self, *_args, **_kwargs):
+            raise AiProviderUnavailableError(
+                "Local Ollama rejected the generation request: model runner failed."
+            )
+
+    with pytest.raises(VideoVisionAnalysisError, match="model runner failed"):
+        VideoVisionAnalysisService(FailedEngine(), _Sampler()).analyze(
+            "video.mp4", channel_context="Nature Reveal YouTube", count=3
+        )
 
 
 def test_vision_draft_rejects_unbounded_or_incomplete_metadata():

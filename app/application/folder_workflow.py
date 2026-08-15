@@ -11,7 +11,7 @@ from datetime import datetime
 from uuid import uuid4
 
 from app.application.folder_routing import AutomationRunState, FolderAutomationRun, MappingFileState
-from app.application.video_vision_analysis import VideoVisionDraft
+from app.application.video_vision_analysis import VideoVisionAnalysisError, VideoVisionDraft
 
 
 class FolderWorkflowError(ValueError):
@@ -103,6 +103,8 @@ class FolderWorkflowController:
                 source.source_path,
                 channel_context=f"{mapping.platform.value} channel {mapping.destination_identity}",
             )
+        except VideoVisionAnalysisError as error:
+            raise FolderWorkflowError(str(error)) from error
         except Exception as error:
             raise FolderWorkflowError("The selected video could not be analyzed locally. Confirm Ollama is running and retry.") from error
         if self._reviews is None:

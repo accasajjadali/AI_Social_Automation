@@ -39,6 +39,15 @@ class VideoReview:
     approved_at: datetime | None = None
 
 
+@dataclass(frozen=True)
+class FolderBatchResult:
+    analyzed: int = 0
+    approved: int = 0
+    rendered: int = 0
+    scheduled: int = 0
+    failed: int = 0
+
+
 class FolderWorkflowController:
     """One mapping at a time; repeated starts reuse one local active run."""
 
@@ -154,6 +163,62 @@ class FolderWorkflowController:
         except Exception as error:
             raise FolderWorkflowError("The video review could not be approved.") from error
 
+    def analyze_all(self, mapping_id: str) -> FolderBatchResult:
+        """Analyze every unreviewed, unpublished source for one exact mapping."""
+        mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
+        if mapping is None or not mapping.enabled:
+            raise FolderWorkflowError("The selected folder mapping is unavailable or paused.")
+        analyzed = failed = 0
+        for source in self._routing.list_source_files(self._workspace_id, mapping_id):
+            if source.state is MappingFileState.PUBLISHED:
+                continue
+            try:
+                if self.review(mapping_id, source.id) is None:
+                    self.analyze(mapping_id, source.id)
+                    analyzed += 1
+            except FolderWorkflowError:
+                failed += 1
+        return FolderBatchResult(analyzed=analyzed, failed=failed)
+
+    def approve_and_prepare_all_reviewed(
+        self, mapping_id: str, *, confirmed: bool
+    ) -> FolderBatchResult:
+        """One explicit approval prepares all current reviewed videos locally."""
+        if confirmed is not True:
+            raise FolderWorkflowError("Explicit batch approval is required.")
+        mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
+        if mapping is None or not mapping.enabled:
+            raise FolderWorkflowError("The selected folder mapping is unavailable or paused.")
+        approved = rendered = scheduled = failed = 0
+        for source in self._routing.list_source_files(self._workspace_id, mapping_id):
+            if source.state is MappingFileState.PUBLISHED:
+                continue
+            try:
+                review = self.review(mapping_id, source.id)
+                if review is None:
+                    continue
+                if not review.approved:
+                    self._reviews.approve(
+                        self._workspace_id, mapping_id, source.id, review.draft
+                    )
+                    approved += 1
+                if self._approved_renderer.current_completed(
+                    self._workspace_id, mapping_id, source.id
+                ) is None:
+                    self.render_approved(mapping_id, source.id)
+                    rendered += 1
+                if self.rendered_schedule_status(mapping_id, source.id) is None:
+                    self.schedule_rendered(mapping_id, source.id)
+                    scheduled += 1
+            except Exception:
+                failed += 1
+        return FolderBatchResult(
+            approved=approved,
+            rendered=rendered,
+            scheduled=scheduled,
+            failed=failed,
+        )
+
     def render_approved(self, mapping_id: str, source_file_id: str, *, progress=None):
         self._selection(mapping_id, source_file_id)
         if self._approved_renderer is None:
@@ -255,6 +320,23 @@ class FolderWorkflowController:
         except Exception as error:
             raise FolderWorkflowError(
                 "Scheduled private YouTube uploads could not be enabled safely."
+            ) from error
+
+    def enable_scheduled_public_publishing(
+        self, mapping_id: str, source_file_id: str, *, confirmed: bool
+    ):
+        self._selection(mapping_id, source_file_id)
+        if self._scheduled_private_uploads is None:
+            raise FolderWorkflowError("Scheduled YouTube publishing is unavailable.")
+        try:
+            return self._scheduled_private_uploads.enable_public(
+                mapping_id, source_file_id, confirmed=confirmed
+            )
+        except FolderScheduledPrivateUploadError as error:
+            raise FolderWorkflowError(str(error)) from error
+        except Exception as error:
+            raise FolderWorkflowError(
+                "Scheduled public YouTube publishing could not be enabled safely."
             ) from error
 
     def disable_scheduled_private_uploads(self, mapping_id: str):

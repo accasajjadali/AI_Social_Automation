@@ -1,5 +1,5 @@
 """One-shot private folder pilot upload is explicit, exact, and non-retrying."""
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -44,13 +44,22 @@ class Transport:
         self.events = events or (YouTubeProgress(35), YouTubeCompletion("private-video", "private"))
         self.verified = verified
         self.calls = 0
+        self.requests = []
     def channel_id(self, material): return self.channel
     def begin_resumable(self, request, material):
         self.calls += 1
+        self.requests.append(request)
         assert request.privacy == "private"
         return Session(self.events)
     def verify_private_video(self, video_id, channel_id, material):
         return self.verified and video_id == "private-video" and channel_id == "channel"
+    def verify_scheduled_video(self, video_id, channel_id, publish_at, material):
+        return (
+            self.verified
+            and video_id == "private-video"
+            and channel_id == "channel"
+            and publish_at == datetime(2026, 8, 14, 1, tzinfo=UTC)
+        )
 
 
 def setup(tmp_path, *, credential=True, transport=None):
@@ -138,3 +147,30 @@ def test_missing_secure_credential_fails_before_transport(tmp_path):
     env = setup(tmp_path, credential=False)
     ready, message = env.service.readiness("mapping", "source")
     assert not ready and "Reconnect" in message
+
+
+def test_future_public_time_is_handed_to_verified_private_upload(tmp_path):
+    env = setup(tmp_path)
+    publish_at = datetime(2026, 8, 14, 1, tzinfo=UTC)
+
+    result = env.service.execute_once(
+        "mapping", "source", confirmed=True, publish_at=publish_at
+    )
+
+    assert result.youtube_privacy_status == "private"
+    assert env.service.transport.requests[0].publish_at == publish_at
+
+
+def test_past_public_time_is_rejected_before_credential_or_transport(tmp_path):
+    transport = Transport()
+    env = setup(tmp_path, transport=transport)
+
+    with pytest.raises(FolderPrivatePilotUploadError, match="future"):
+        env.service.execute_once(
+            "mapping",
+            "source",
+            confirmed=True,
+            publish_at=datetime(2026, 8, 13, tzinfo=UTC),
+        )
+
+    assert transport.calls == 0

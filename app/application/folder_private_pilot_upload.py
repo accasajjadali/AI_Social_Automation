@@ -58,9 +58,20 @@ class FolderPrivatePilotUploadService:
             return False, "YouTube transport is unavailable on this device."
         return True, "Ready for one explicitly confirmed private upload."
 
-    def execute_once(self, mapping_id: str, source_file_id: str, *, confirmed: bool):
+    def execute_once(
+        self, mapping_id: str, source_file_id: str, *, confirmed: bool,
+        publish_at: datetime | None = None,
+    ):
         if confirmed is not True:
             raise FolderPrivatePilotUploadError("Explicit confirmation is required.")
+        if publish_at is not None and (
+            not isinstance(publish_at, datetime)
+            or publish_at.tzinfo is None
+            or publish_at <= self.now()
+        ):
+            raise FolderPrivatePilotUploadError(
+                "Scheduled public publishing requires a future posting time."
+            )
         ready, message = self.readiness(mapping_id, source_file_id)
         if not ready:
             raise FolderPrivatePilotUploadError(message)
@@ -91,7 +102,7 @@ class FolderPrivatePilotUploadService:
             session = self.transport.begin_resumable(
                 YouTubeTransportRequest(
                     path, upload.title, upload.description, "private",
-                    self.attempt_id(upload),
+                    self.attempt_id(upload), publish_at=publish_at,
                 ),
                 retrieval.material,
             )
@@ -105,13 +116,23 @@ class FolderPrivatePilotUploadService:
                     raise FolderPrivatePilotUploadError(
                         "YouTube did not confirm a private upload."
                     )
-                verifier = getattr(self.transport, "verify_private_video", None)
-                if not callable(verifier) or not verifier(
-                    event.video_id, account.channel_id, retrieval.material
-                ):
-                    raise FolderPrivatePilotUploadError(
-                        "The private YouTube upload could not be verified."
+                if publish_at is None:
+                    verifier = getattr(self.transport, "verify_private_video", None)
+                    verified = bool(callable(verifier) and verifier(
+                        event.video_id, account.channel_id, retrieval.material
+                    ))
+                    verification_message = "The private YouTube upload could not be verified."
+                else:
+                    verifier = getattr(self.transport, "verify_scheduled_video", None)
+                    verified = bool(callable(verifier) and verifier(
+                        event.video_id, account.channel_id, publish_at,
+                        retrieval.material,
+                    ))
+                    verification_message = (
+                        "The scheduled public YouTube release could not be verified."
                     )
+                if not verified:
+                    raise FolderPrivatePilotUploadError(verification_message)
                 upload.youtube_video_id = event.video_id
                 upload.youtube_video_url = f"https://www.youtube.com/watch?v={event.video_id}"
                 upload.youtube_privacy_status = "private"

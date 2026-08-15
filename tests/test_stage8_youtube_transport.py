@@ -1,6 +1,7 @@
 from app.platforms.youtube_adapter import GoogleApiYouTubeTransport, YouTubeCompletion, YouTubeTransportRequest
 from app.security.publishing_credentials import CredentialMaterial
 from pathlib import Path
+from datetime import UTC, datetime
 
 
 class Request:
@@ -38,3 +39,22 @@ def test_google_transport_rejects_nonprivate_without_client_call(tmp_path):
     try: transport.begin_resumable(request, CredentialMaterial("opaque"))
     except Exception as error: assert getattr(error, "code", None) == "youtube_privacy"
     else: raise AssertionError("non-private request was accepted")
+
+
+def test_google_transport_adds_native_public_release_time_to_private_upload(tmp_path):
+    video = tmp_path / "video.mp4"; video.write_bytes(b"video")
+    service = Service()
+    transport = GoogleApiYouTubeTransport(
+        service_factory=lambda credential: service,
+        media_upload_factory=lambda path, resumable: object(),
+    )
+    publish_at = datetime(2026, 8, 16, 1, tzinfo=UTC)
+    request = YouTubeTransportRequest(
+        video, "Title", "Description", "private", "attempt",
+        publish_at=publish_at,
+    )
+
+    transport.begin_resumable(request, CredentialMaterial("opaque"))
+
+    assert service.body["body"]["status"]["privacyStatus"] == "private"
+    assert service.body["body"]["status"]["publishAt"] == "2026-08-16T01:00:00Z"

@@ -20,6 +20,7 @@ class _Controller:
         ))
         self.approved_values = None
         self.automatic_enabled = False
+        self.public_enabled = False
 
     def mappings(self):
         return (SimpleNamespace(id="mapping", platform=SimpleNamespace(value="youtube"), destination_identity="channel"),)
@@ -67,9 +68,15 @@ class _Controller:
         return self.pilot_state
 
     def scheduled_private_upload_status(self, mapping_id):
+        message = (
+            "Enabled: private first, then PUBLIC at the assigned time."
+            if self.public_enabled
+            else ("Enabled as PRIVATE." if self.automatic_enabled else "Disabled.")
+        )
         return SimpleNamespace(
             enabled=self.automatic_enabled,
-            message=("Enabled as PRIVATE." if self.automatic_enabled else "Disabled."),
+            public_enabled=self.public_enabled,
+            message=message,
         )
 
     def enable_scheduled_private_uploads(self, mapping_id, source_id, *, confirmed):
@@ -79,7 +86,21 @@ class _Controller:
 
     def disable_scheduled_private_uploads(self, mapping_id):
         self.automatic_enabled = False
+        self.public_enabled = False
         return self.scheduled_private_upload_status(mapping_id)
+
+    def enable_scheduled_public_publishing(self, mapping_id, source_id, *, confirmed):
+        assert confirmed is True
+        self.automatic_enabled = True
+        self.public_enabled = True
+        return self.scheduled_private_upload_status(mapping_id)
+
+    def analyze_all(self, mapping_id):
+        return SimpleNamespace(analyzed=2, failed=0)
+
+    def approve_and_prepare_all_reviewed(self, mapping_id, *, confirmed):
+        assert confirmed is True
+        return SimpleNamespace(approved=2, rendered=2, scheduled=2, failed=0)
 
     def tick_scheduled_private_uploads(self): return ()
 
@@ -227,4 +248,50 @@ def test_verified_pilot_can_explicitly_enable_private_scheduled_uploads(monkeypa
     assert "enabled" in page.automatic_status.text().lower()
     assert "private" in page.message.text().lower()
     assert page.disable_auto_button.isEnabled()
+    page.close()
+
+
+def test_verified_pilot_can_enable_native_scheduled_public_publishing(monkeypatch):
+    QApplication.instance() or QApplication([])
+    controller = _Controller()
+    controller.pilot_state = SimpleNamespace(
+        upload_status="completed", title="Verified private pilot"
+    )
+    page = FolderWorkflowPage(controller)
+    page.table.selectRow(0)
+    page.load_review()
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda *_args, **_kwargs: QMessageBox.StandardButton.Yes,
+    )
+    page._run = lambda action, callback=None, with_progress=False: (
+        callback or page._done
+    )(action(), None)
+
+    page.enable_scheduled_public_publishing()
+
+    assert controller.public_enabled
+    assert "public" in page.automatic_status.text().lower()
+    page.close()
+
+
+def test_one_confirmation_prepares_all_reviewed_videos(monkeypatch):
+    QApplication.instance() or QApplication([])
+    controller = _Controller()
+    page = FolderWorkflowPage(controller)
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        lambda *_args, **_kwargs: QMessageBox.StandardButton.Yes,
+    )
+    page._run = lambda action, callback=None, with_progress=False: (
+        callback or page._done
+    )(action(), None)
+
+    page.approve_reviewed_batch()
+
+    assert "2 approved" in page.message.text()
+    assert "2 rendered" in page.message.text()
+    assert "2 scheduled" in page.message.text()
     page.close()

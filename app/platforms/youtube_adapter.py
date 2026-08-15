@@ -66,6 +66,14 @@ class YouTubeTransportRequest:
     privacy: str
     idempotency_key: str
     content_format: str = "unverified"
+    publish_at: datetime | None = None
+
+    def __post_init__(self):
+        if self.publish_at is not None and (
+            not isinstance(self.publish_at, datetime)
+            or self.publish_at.tzinfo is None
+        ):
+            raise ValueError("YouTube scheduled publication time must be offset-aware.")
 
 
 @dataclass(frozen=True)
@@ -140,7 +148,17 @@ class GoogleApiYouTubeTransport:
         if request.privacy != "private": raise YouTubeAdapterError("youtube_privacy", "Controlled YouTube pilots require private visibility.")
         try:
             media = self._media_upload_factory(str(request.media_path), resumable=True)
-            body = {"snippet": {"title": request.title, "description": request.description}, "status": {"privacyStatus": "private", "selfDeclaredMadeForKids": False}}
+            status = {"privacyStatus": "private", "selfDeclaredMadeForKids": False}
+            if request.publish_at is not None:
+                status["publishAt"] = (
+                    request.publish_at.astimezone(timezone.utc)
+                    .isoformat()
+                    .replace("+00:00", "Z")
+                )
+            body = {
+                "snippet": {"title": request.title, "description": request.description},
+                "status": status,
+            }
             operation = self._service(credential).videos().insert(part="snippet,status", body=body, media_body=media)
             return GoogleApiResumableSession(operation)
         except YouTubeAdapterError: raise
@@ -160,6 +178,49 @@ class GoogleApiYouTubeTransport:
         except YouTubeAdapterError: raise
         except Exception as error:
             code, message, retryable = sanitize_youtube_error(error); raise YouTubeAdapterError(code, message, retryable=retryable) from None
+
+    def verify_scheduled_video(
+        self, video_id, expected_channel_id, publish_at, credential
+    ):
+        """Verify exact channel, private staging, and native public release time."""
+        try:
+            response = self._service(credential).videos().list(
+                part="id,status,snippet", id=video_id
+            ).execute()
+            items = response.get("items") if isinstance(response, dict) else None
+            item = (
+                items[0]
+                if isinstance(items, list) and items and isinstance(items[0], dict)
+                else None
+            )
+            status = item.get("status") if item else None
+            snippet = item.get("snippet") if item else None
+            actual_text = status.get("publishAt") if isinstance(status, dict) else None
+            try:
+                actual = datetime.fromisoformat(actual_text.replace("Z", "+00:00"))
+            except (AttributeError, ValueError):
+                actual = None
+            expected = publish_at.astimezone(timezone.utc)
+            if (
+                item is None
+                or item.get("id") != video_id
+                or not isinstance(status, dict)
+                or status.get("privacyStatus") != "private"
+                or not isinstance(snippet, dict)
+                or snippet.get("channelId") != expected_channel_id
+                or actual is None
+                or actual.astimezone(timezone.utc) != expected
+            ):
+                raise YouTubeAdapterError(
+                    "schedule_verification_failed",
+                    "The scheduled YouTube result could not be verified.",
+                )
+            return True
+        except YouTubeAdapterError:
+            raise
+        except Exception as error:
+            code, message, retryable = sanitize_youtube_error(error)
+            raise YouTubeAdapterError(code, message, retryable=retryable) from None
 
 
 class YouTubePublishingAdapter:

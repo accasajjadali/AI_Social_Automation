@@ -2,7 +2,7 @@ from datetime import datetime,timezone
 from pathlib import Path
 from app.services.permissions import require_workspace
 class FacebookUploadService:
- def __init__(self,repo,services):self.repo,self.services=repo,services
+ def __init__(self,repo,services,transport=None):self.repo,self.services,self.transport=repo,services,transport
  def _payload(self,item):return {"workspace_id":item.workspace_id,"social_account_id":item.social_account_id,"facebook_upload_id":item.id}
  def queue(self,user,ws,account,path,title="",caption="",project=None,enqueue=True):
   require_workspace(self.services.workspaces,user,ws,"manager")
@@ -18,8 +18,8 @@ class FacebookUploadService:
   if not enqueue:return item,None
   job=self.services.queue.enqueue(user,ws,"facebook_upload_video",self._payload(item),project);item.job_id=job.id;self.repo.save(item);return item,job
  def _publish(self,account,item,token):
-  """Boundary intentionally monkeypatched in tests; token never enters persisted data."""
-  raise RuntimeError("Facebook Graph client is not configured")
+  if self.transport is None:raise RuntimeError("Facebook Graph client is not configured")
+  return self.transport.publish_facebook_page_video(account.account_identifier,Path(item.local_video_path),item.title,item.caption,token)
  def perform(self,id):
   item=self.repo.get_any(id)
   if not item:raise ValueError("upload record was not found")

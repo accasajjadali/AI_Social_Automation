@@ -1,4 +1,5 @@
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -73,3 +74,14 @@ def test_tiktok_provider_error_never_exposes_provider_message_or_token(tmp_path)
     with pytest.raises(TikTokTransportError) as caught:
         TikTokPublishingBoundary(http).query_creator_info("secret-token")
     assert "secret-token" not in str(caught.value)
+
+
+def test_legacy_queued_record_without_per_video_consent_fails_before_network(tmp_path):
+    video = tmp_path / "safe.mp4"
+    video.write_bytes(b"video")
+    http = FakeHttp([])
+    upload = SimpleNamespace(local_file_path=str(video), caption="caption", privacy_level="private", allow_comments=False, allow_duet=False, allow_stitch=False)
+
+    with pytest.raises(TikTokTransportError, match="explicit confirmation"):
+        TikTokPublishingBoundary(http).initialise({"access_token": "secret-token"}, upload)
+    assert http.calls == []

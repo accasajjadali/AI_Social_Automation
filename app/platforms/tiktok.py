@@ -6,6 +6,7 @@ import mimetypes
 from dataclasses import dataclass
 from pathlib import Path
 from time import sleep
+from typing import Mapping
 
 from app.platforms.http_json import JsonHttpClient, PublishingHttpError, UrllibJsonHttpClient
 
@@ -54,16 +55,37 @@ class TikTokPublishingBoundary:
                 raise TikTokTransportError("TikTok returned an incomplete response.")
         return value
 
+    @staticmethod
+    def _token(credentials: str | Mapping[str, object]) -> str:
+        token = credentials if isinstance(credentials, str) else credentials.get("access_token")
+        if not isinstance(token, str) or not token.strip():
+            raise TikTokTransportError("TikTok credentials are unavailable.")
+        return token.strip()
+
+    @staticmethod
+    def _request(upload, credentials: str | Mapping[str, object]) -> TikTokUploadRequest:
+        if isinstance(upload, TikTokUploadRequest):
+            return upload
+        privacy = {"private": "SELF_ONLY", "friends": "MUTUAL_FOLLOW_FRIENDS", "public": "PUBLIC_TO_EVERYONE"}.get(str(getattr(upload, "privacy_level", "")), str(getattr(upload, "privacy_level", "")))
+        audited = bool(credentials.get("content_posting_audited", False)) if isinstance(credentials, Mapping) else False
+        return TikTokUploadRequest(Path(upload.local_file_path), str(getattr(upload, "caption", "")), privacy, bool(getattr(upload, "allow_comments", False)), bool(getattr(upload, "allow_duet", False)), bool(getattr(upload, "allow_stitch", False)), getattr(upload, "user_confirmed", False) is True, getattr(upload, "music_usage_confirmed", False) is True, audited)
+
     def query_creator_info(self, access_token: str) -> dict:
-        result = self.client.request("POST", f"{self.base_url}/creator_info/query/", headers=self._headers(access_token), body=b"{}").payload
+        token = self._token(access_token)
+        result = self.client.request("POST", f"{self.base_url}/creator_info/query/", headers=self._headers(token), body=b"{}").payload
         return self._data(result, "creator_nickname", "privacy_level_options", "max_video_post_duration_sec")
 
-    def initialise(self, access_token: str, upload: TikTokUploadRequest, creator_info: dict) -> dict:
+    def initialise(self, access_token, upload, creator_info: dict | None = None) -> dict:
+        token = self._token(access_token)
+        upload = self._request(upload, access_token)
         path = Path(upload.media_path)
         if not path.is_file() or path.stat().st_size <= 0:
             raise TikTokTransportError("TikTok video file is unavailable.")
         if upload.user_confirmed is not True or upload.music_usage_confirmed is not True:
             raise TikTokTransportError("TikTok publishing requires current explicit confirmation.")
+        if len(upload.title) > 2200:
+            raise TikTokTransportError("TikTok title is too long.")
+        creator_info = creator_info or self.query_creator_info(token)
         options = tuple(creator_info.get("privacy_level_options") or ())
         if upload.privacy_level not in options:
             raise TikTokTransportError("TikTok privacy is unavailable for this creator.")
@@ -73,7 +95,13 @@ class TikTokPublishingBoundary:
         chunk = min(self.chunk_size, size)
         count = (size + chunk - 1) // chunk
         body = {"post_info": {"title": upload.title, "privacy_level": upload.privacy_level, "disable_comment": not upload.allow_comments, "disable_duet": not upload.allow_duet, "disable_stitch": not upload.allow_stitch, "brand_content_toggle": False, "brand_organic_toggle": False}, "source_info": {"source": "FILE_UPLOAD", "video_size": size, "chunk_size": chunk, "total_chunk_count": count}}
-        result = self.client.request("POST", f"{self.base_url}/video/init/", headers=self._headers(access_token), body=json.dumps(body).encode()).payload
+        if upload.allow_comments and creator_info.get("comment_disabled") is True:
+            raise TikTokTransportError("TikTok comments are unavailable for this creator.")
+        if upload.allow_duet and creator_info.get("duet_disabled") is True:
+            raise TikTokTransportError("TikTok Duet is unavailable for this creator.")
+        if upload.allow_stitch and creator_info.get("stitch_disabled") is True:
+            raise TikTokTransportError("TikTok Stitch is unavailable for this creator.")
+        result = self.client.request("POST", f"{self.base_url}/video/init/", headers=self._headers(token), body=json.dumps(body).encode()).payload
         return self._data(result, "publish_id", "upload_url")
 
     def transfer(self, access_token: str, upload: TikTokUploadRequest, session: dict) -> dict:
@@ -95,9 +123,10 @@ class TikTokPublishingBoundary:
         del access_token, upload
         return transfer
 
-    def poll(self, access_token: str, publish_id: str) -> dict:
+    def poll(self, access_token, publish_id: str) -> dict:
+        token = self._token(access_token)
         for attempt in range(self.poll_attempts):
-            response = self.client.request("POST", f"{self.base_url}/status/fetch/", headers=self._headers(access_token), body=json.dumps({"publish_id": publish_id}).encode()).payload
+            response = self.client.request("POST", f"{self.base_url}/status/fetch/", headers=self._headers(token), body=json.dumps({"publish_id": publish_id}).encode()).payload
             data = self._data(response, "status")
             status = str(data["status"]).upper()
             if status in {"PUBLISH_COMPLETE", "SEND_TO_USER_INBOX"}:

@@ -22,8 +22,7 @@ class AppSettings(BaseModel):
     scheduler: "SchedulerSettings"
     ai: "AiSettings" = Field(default_factory=lambda: AiSettings())
     youtube_oauth_callback_port: int = Field(default=8765, ge=1, le=65535)
-    meta_oauth_callback_port: int = Field(default=8766, ge=1, le=65535)
-    credential_key_path: Path
+    meta_oauth_callback_port: int = Field(default=8766, ge=1, le=65535)\n    tiktok_oauth_callback_port: int = Field(default=8767, ge=1, le=65535)\n    credential_key_path: Path
     youtube_oauth_scopes: list[str] = Field(min_length=1)
     youtube_upload_chunk_size: int = Field(default=8388608, gt=0)
     youtube_upload_max_attempts: int = Field(default=3, ge=1)

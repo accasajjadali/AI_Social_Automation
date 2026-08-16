@@ -33,6 +33,18 @@ class MetaConnectionDialog(QDialog):
                            "configuration_id": self.configuration_id.text().strip() or None})
 
 
+class TikTokConnectionDialog(QDialog):
+    def __init__(self, parent=None):
+        super().__init__(parent); self.setWindowTitle("Connect TikTok account")
+        layout=QVBoxLayout(self); layout.addWidget(QLabel("Enter values from TikTok for Developers. They remain local."))
+        form=QFormLayout(); self.client_key,self.client_secret=QLineEdit(),QLineEdit(); self.client_secret.setEchoMode(QLineEdit.EchoMode.Password)
+        form.addRow("Client Key",self.client_key); form.addRow("Client Secret",self.client_secret); layout.addLayout(form)
+        buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); layout.addWidget(buttons)
+    def configuration(self):
+        return json.dumps({"client_key":self.client_key.text().strip(),"client_secret":self.client_secret.text()})
+
+
 class AddMetaAccountDialog(QDialog):
     """Creates only a secret-free exact Page/Instagram account record."""
 
@@ -45,7 +57,8 @@ class AddMetaAccountDialog(QDialog):
         self.platform, self.display_name, self.identifier, self.username = QComboBox(), QLineEdit(), QLineEdit(), QLineEdit()
         self.platform.addItem("Facebook Page", PublishingPlatform.FACEBOOK.value)
         self.platform.addItem("Instagram professional account", PublishingPlatform.INSTAGRAM.value)
-        self.identifier.setPlaceholderText("Numeric Page ID or Instagram professional account ID")
+        self.platform.addItem("TikTok account", PublishingPlatform.TIKTOK.value)
+        self.identifier.setPlaceholderText("Page ID, Instagram professional ID, or TikTok Open ID")
         self.username.setPlaceholderText("Optional")
         form.addRow("Platform", self.platform); form.addRow("Display name", self.display_name)
         form.addRow("Exact account ID", self.identifier); form.addRow("Username", self.username)
@@ -66,7 +79,7 @@ class AccountConnectionsPage(QWidget):
         self.controller = controller
         layout = QVBoxLayout(self)
         controls = QHBoxLayout()
-        self.refresh_button, self.add_meta_button = QPushButton("Refresh"), QPushButton("Add Facebook/Instagram")
+        self.refresh_button, self.add_meta_button = QPushButton("Refresh"), QPushButton("Add Social Account")
         self.connect_button, self.disconnect_button = QPushButton("Connect/Reconnect"), QPushButton("Disconnect")
         for button in (self.refresh_button, self.add_meta_button, self.connect_button, self.disconnect_button): controls.addWidget(button)
         self.accounts, self.status = QListWidget(), QLabel("")
@@ -85,7 +98,7 @@ class AccountConnectionsPage(QWidget):
         dialog = AddMetaAccountDialog(self)
         if dialog.exec() != QDialog.DialogCode.Accepted: return self._render(self.controller.state)
         platform, display_name, identifier, username = dialog.values()
-        return self._render(self.controller.add_meta_account(platform, display_name, identifier, username))
+        return self._render(self.controller.add_social_account(platform, display_name, identifier, username))
 
     def _connect(self):
         row = self.accounts.currentRow()
@@ -104,6 +117,10 @@ class AccountConnectionsPage(QWidget):
             if not configuration: return self._render(self.controller.state)
         elif platform in {PublishingPlatform.FACEBOOK, PublishingPlatform.INSTAGRAM}:
             dialog = MetaConnectionDialog(self)
+            if dialog.exec() != QDialog.DialogCode.Accepted: return self._render(self.controller.state)
+            configuration = dialog.configuration()
+        elif platform is PublishingPlatform.TIKTOK:
+            dialog = TikTokConnectionDialog(self)
             if dialog.exec() != QDialog.DialogCode.Accepted: return self._render(self.controller.state)
             configuration = dialog.configuration()
         else:
@@ -128,9 +145,9 @@ class AccountConnectionsPage(QWidget):
     def _buttons(self):
         row = self.accounts.currentRow()
         item = self.controller.state.accounts[row] if 0 <= row < len(self.controller.state.accounts) else None
-        supported = item is not None and item.account.platform in {PublishingPlatform.YOUTUBE, PublishingPlatform.FACEBOOK, PublishingPlatform.INSTAGRAM}
+        supported = item is not None and item.account.platform in {PublishingPlatform.YOUTUBE, PublishingPlatform.FACEBOOK, PublishingPlatform.INSTAGRAM, PublishingPlatform.TIKTOK}
         if item is not None: self.connect_button.setText(f"Connect/Reconnect {item.account.platform.value.title()}")
         else: self.connect_button.setText("Connect/Reconnect")
         self.connect_button.setEnabled(bool(supported and getattr(self.controller, "can_reconnect", False)))
         self.disconnect_button.setEnabled(item is not None)
-        self.add_meta_button.setEnabled(bool(getattr(self.controller, "can_add_meta", False)))
+        self.add_meta_button.setEnabled(bool(getattr(self.controller, "can_add_social", False)))

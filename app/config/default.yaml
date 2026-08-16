@@ -30,8 +30,7 @@ ai:
   ollama_model: moondream:latest
   ollama_timeout_seconds: 600
 youtube_oauth_callback_port: 8765
-meta_oauth_callback_port: 8766
-credential_key_path: data/secrets/credential.key
+meta_oauth_callback_port: 8766\ntiktok_oauth_callback_port: 8767\ncredential_key_path: data/secrets/credential.key
 youtube_oauth_scopes:
   - https://www.googleapis.com/auth/youtube.upload
   - https://www.googleapis.com/auth/youtube.readonly

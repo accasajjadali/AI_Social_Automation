@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Callable, Mapping
 
 from app.application.lifecycle import FriendlyErrorReporter
-from app.domain.publishing import PublishingAccountReference
+from app.domain.publishing import PublishingAccountReference, PublishingPlatform
 from app.platforms.publishing_adapters import PublishingPlatformAdapter
 from app.security.publishing_credentials import (
     CredentialAvailabilityProvider,
@@ -21,6 +21,8 @@ from app.security.publishing_credentials import (
 class ConfiguredPublishingAccount:
     account: PublishingAccountReference
     credential: CredentialReference
+    display_name: str = ""
+    external_identifier: str = ""
 
     def __post_init__(self) -> None:
         if not isinstance(self.account, PublishingAccountReference) or not isinstance(self.credential, CredentialReference):
@@ -36,6 +38,8 @@ class AccountConnectionItem:
     is_valid: bool
     state: str = "configured"
     message: str = ""
+    display_name: str = ""
+    external_identifier: str = ""
 
 
 @dataclass(frozen=True)
@@ -57,6 +61,7 @@ class AccountConnectionController:
         adapters: Mapping[object, PublishingPlatformAdapter],
         request_connect: Callable[[PublishingAccountReference], None] | None = None,
         reconnect: Callable[[PublishingAccountReference, str, str], None] | None = None,
+        create_account: Callable[[PublishingPlatform, str, str, str | None], ConfiguredPublishingAccount] | None = None,
         onboarding=None,
         errors: FriendlyErrorReporter | None = None,
     ) -> None:
@@ -67,7 +72,8 @@ class AccountConnectionController:
             raise ValueError("Configured publishing account identifiers must be unique.")
         self._accounts = tuple(sorted(accounts, key=lambda item: item.account.account_id))
         self._availability, self._removal, self._adapters = availability, removal, dict(adapters)
-        self._request_connect, self._reconnect, self._onboarding, self._errors = request_connect, reconnect, onboarding, errors or FriendlyErrorReporter()
+        self._request_connect, self._reconnect, self._create_account = request_connect, reconnect, create_account
+        self._onboarding, self._errors = onboarding, errors or FriendlyErrorReporter()
         self._requested_accounts: set[str] = set()
         self._state = AccountConnectionsPresentationState()
         self._disposed = False
@@ -79,6 +85,10 @@ class AccountConnectionController:
     @property
     def can_reconnect(self) -> bool:
         return self._reconnect is not None and not self._disposed
+
+    @property
+    def can_add_meta(self) -> bool:
+        return self._create_account is not None and not self._disposed
 
     def refresh(self) -> AccountConnectionsPresentationState:
         if self._disposed:
@@ -94,6 +104,7 @@ class AccountConnectionController:
                     configured.account, connected, valid,
                     readiness.state.value if readiness is not None else ("connected" if connected else "configured"),
                     readiness.message if readiness is not None else "",
+                    configured.display_name, configured.external_identifier,
                 ))
             self._state = AccountConnectionsPresentationState(tuple(rows))
         except Exception as error:
@@ -114,6 +125,32 @@ class AccountConnectionController:
             self._state = AccountConnectionsPresentationState(self._state.accounts, "Connection request recorded.")
         except Exception as error:
             self._state = AccountConnectionsPresentationState(self._state.accounts, self._errors.report("Could not request account connection", error).message)
+        return self._state
+
+    def add_meta_account(self, platform, display_name: str, external_identifier: str, username: str | None = None) -> AccountConnectionsPresentationState:
+        if self._disposed or self._create_account is None:
+            return self._failure("Could not add Meta account", "Account creation is unavailable.")
+        try:
+            platform = PublishingPlatform.parse(platform)
+        except Exception:
+            return self._failure("Could not add Meta account", "Select Facebook or Instagram.")
+        if platform not in {PublishingPlatform.FACEBOOK, PublishingPlatform.INSTAGRAM}:
+            return self._failure("Could not add Meta account", "Select Facebook or Instagram.")
+        if not isinstance(display_name, str) or not display_name.strip():
+            return self._failure("Could not add Meta account", "Display name is required.")
+        if not isinstance(external_identifier, str) or not external_identifier.strip().isdigit():
+            return self._failure("Could not add Meta account", "The exact numeric Meta account ID is required.")
+        try:
+            configured = self._create_account(platform, display_name.strip(), external_identifier.strip(), username)
+            if not isinstance(configured, ConfiguredPublishingAccount):
+                raise ValueError("Account creation did not return a configured account.")
+            if self._find(configured.account.account_id) is not None:
+                raise ValueError("Account is already configured.")
+            self._accounts = tuple(sorted((*self._accounts, configured), key=lambda item: item.account.account_id))
+            state = self.refresh()
+            self._state = AccountConnectionsPresentationState(state.accounts, "Meta account added. Connect it to continue.")
+        except Exception as error:
+            self._state = AccountConnectionsPresentationState(self._state.accounts, self._errors.report("Could not add Meta account", error).message)
         return self._state
 
     def disconnect(self, account_id: str) -> AccountConnectionsPresentationState:

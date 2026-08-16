@@ -2,7 +2,7 @@
 import json
 
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
+    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QMessageBox, QPushButton, QVBoxLayout, QWidget,
 )
 
@@ -33,6 +33,31 @@ class MetaConnectionDialog(QDialog):
                            "configuration_id": self.configuration_id.text().strip() or None})
 
 
+class AddMetaAccountDialog(QDialog):
+    """Creates only a secret-free exact Page/Instagram account record."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Add Facebook or Instagram account")
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Add the exact numeric ID shown by Meta. Authorization will verify it before storing any credential."))
+        form = QFormLayout()
+        self.platform, self.display_name, self.identifier, self.username = QComboBox(), QLineEdit(), QLineEdit(), QLineEdit()
+        self.platform.addItem("Facebook Page", PublishingPlatform.FACEBOOK.value)
+        self.platform.addItem("Instagram professional account", PublishingPlatform.INSTAGRAM.value)
+        self.identifier.setPlaceholderText("Numeric Page ID or Instagram professional account ID")
+        self.username.setPlaceholderText("Optional")
+        form.addRow("Platform", self.platform); form.addRow("Display name", self.display_name)
+        form.addRow("Exact account ID", self.identifier); form.addRow("Username", self.username)
+        layout.addLayout(form)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); layout.addWidget(buttons)
+
+    def values(self):
+        return (PublishingPlatform(self.platform.currentData()), self.display_name.text().strip(),
+                self.identifier.text().strip(), self.username.text().strip() or None)
+
+
 class AccountConnectionsPage(QWidget):
     """Shows safe connection status and starts only explicit user-approved OAuth."""
 
@@ -41,18 +66,26 @@ class AccountConnectionsPage(QWidget):
         self.controller = controller
         layout = QVBoxLayout(self)
         controls = QHBoxLayout()
-        self.refresh_button, self.connect_button, self.disconnect_button = QPushButton("Refresh"), QPushButton("Connect/Reconnect"), QPushButton("Disconnect")
-        for button in (self.refresh_button, self.connect_button, self.disconnect_button): controls.addWidget(button)
+        self.refresh_button, self.add_meta_button = QPushButton("Refresh"), QPushButton("Add Facebook/Instagram")
+        self.connect_button, self.disconnect_button = QPushButton("Connect/Reconnect"), QPushButton("Disconnect")
+        for button in (self.refresh_button, self.add_meta_button, self.connect_button, self.disconnect_button): controls.addWidget(button)
         self.accounts, self.status = QListWidget(), QLabel("")
         self.notice = QLabel("Connecting stores credentials only in Windows Credential Manager on this device. It never enables publishing.")
         layout.addLayout(controls); layout.addWidget(self.accounts); layout.addWidget(self.status); layout.addWidget(self.notice); layout.addStretch()
         self.refresh_button.clicked.connect(self.refresh)
+        self.add_meta_button.clicked.connect(self._add_meta)
         self.connect_button.clicked.connect(self._connect)
         self.disconnect_button.clicked.connect(lambda: self._run("disconnect"))
         self.accounts.currentRowChanged.connect(lambda _row: self._buttons())
         self.refresh()
 
     def refresh(self): return self._render(self.controller.refresh())
+
+    def _add_meta(self):
+        dialog = AddMetaAccountDialog(self)
+        if dialog.exec() != QDialog.DialogCode.Accepted: return self._render(self.controller.state)
+        platform, display_name, identifier, username = dialog.values()
+        return self._render(self.controller.add_meta_account(platform, display_name, identifier, username))
 
     def _connect(self):
         row = self.accounts.currentRow()
@@ -86,7 +119,9 @@ class AccountConnectionsPage(QWidget):
     def _render(self, state):
         self.accounts.clear()
         for item in state.accounts:
-            self.accounts.addItem(f"{item.account.platform.value}: {item.account.account_id} — {item.state}")
+            name = item.display_name or item.external_identifier or item.account.account_id
+            suffix = f" ({item.external_identifier})" if item.external_identifier else ""
+            self.accounts.addItem(f"{item.account.platform.value}: {name}{suffix} — {item.state}")
             self.accounts.item(self.accounts.count() - 1).setData(256, item.account.account_id)
         self.status.setText(state.message); self._buttons(); return state
 
@@ -98,3 +133,4 @@ class AccountConnectionsPage(QWidget):
         else: self.connect_button.setText("Connect/Reconnect")
         self.connect_button.setEnabled(bool(supported and getattr(self.controller, "can_reconnect", False)))
         self.disconnect_button.setEnabled(item is not None)
+        self.add_meta_button.setEnabled(bool(getattr(self.controller, "can_add_meta", False)))

@@ -102,8 +102,18 @@ def build_desktop_runtime(
             except ValueError:
                 continue
             existing = connection_repository.get(workspace.id, account.id)
-            configured_accounts.append(ConfiguredPublishingAccount(reference, CredentialReference(existing.credential_id if existing else f"desktop-{account.id}", reference)))
+            configured_accounts.append(ConfiguredPublishingAccount(\n                reference, CredentialReference(existing.credential_id if existing else f"desktop-{account.id}", reference),\n                account.display_name or account.account_name, account.account_identifier,\n            ))
         onboarding = CredentialOnboardingService(workspace_id=workspace.id, repository=connection_repository, credentials=credential_provider)
+        def create_meta_account(platform, display_name, external_identifier, username=None):
+            if services.accounts.exists_duplicate(workspace.id, platform.value, external_identifier):
+                raise ValueError("This Meta account is already configured.")
+            item = services.accounts.create(
+                workspace.id, platform.value, display_name, external_identifier, username,
+            )
+            reference = PublishingAccountReference(item.id, platform)
+            credential = CredentialReference(f"desktop-{item.id}", reference)
+            onboarding.configure(reference, credential.credential_id)
+            return ConfiguredPublishingAccount(reference, credential, display_name, external_identifier)
         youtube_reconnect = YouTubeOAuthReconnectService(
             workspace_id=workspace.id, onboarding=onboarding, accounts=services.accounts,
             scopes=settings.youtube_oauth_scopes, callback_port=settings.youtube_oauth_callback_port,
@@ -120,7 +130,7 @@ def build_desktop_runtime(
             raise ValueError("This platform connection flow is unavailable.")
         connections = AccountConnectionController(
             tuple(configured_accounts), availability=credential_provider, removal=credential_provider,
-            adapters={}, onboarding=onboarding, reconnect=reconnect_account,
+            adapters={}, onboarding=onboarding, reconnect=reconnect_account, create_account=create_meta_account,
         )
         preflight = PublishingPreflightService(
             workspace_id=workspace.id,

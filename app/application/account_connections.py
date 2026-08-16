@@ -87,7 +87,13 @@ class AccountConnectionController:
         return self._reconnect is not None and not self._disposed
 
     @property
-    def can_add_social(self) -> bool:\n        return self._create_account is not None and not self._disposed\n\n    @property\n    def can_add_meta(self) -> bool:\n        return self.can_add_social\n
+    def can_add_social(self) -> bool:
+        return self._create_account is not None and not self._disposed
+
+    @property
+    def can_add_meta(self) -> bool:
+        return self.can_add_social
+
     def refresh(self) -> AccountConnectionsPresentationState:
         if self._disposed:
             return self._state
@@ -125,16 +131,22 @@ class AccountConnectionController:
             self._state = AccountConnectionsPresentationState(self._state.accounts, self._errors.report("Could not request account connection", error).message)
         return self._state
 
-    def add_social_account(self, platform, display_name: str, external_identifier: str, username: str | None = None) -> AccountConnectionsPresentationState:\n        if self._disposed or self._create_account is None:
+    def add_social_account(self, platform, display_name: str, external_identifier: str, username: str | None = None) -> AccountConnectionsPresentationState:
+        if self._disposed or self._create_account is None:
             return self._failure("Could not add social account", "Account creation is unavailable.")
         try:
             platform = PublishingPlatform.parse(platform)
         except Exception:
             return self._failure("Could not add social account", "Select Facebook, Instagram, or TikTok.")
-        if platform not in {PublishingPlatform.FACEBOOK, PublishingPlatform.INSTAGRAM, PublishingPlatform.TIKTOK}:\n            return self._failure("Could not add social account", "Select Facebook, Instagram, or TikTok.")
+        if platform not in {PublishingPlatform.FACEBOOK, PublishingPlatform.INSTAGRAM, PublishingPlatform.TIKTOK}:
+            return self._failure("Could not add social account", "Select Facebook, Instagram, or TikTok.")
         if not isinstance(display_name, str) or not display_name.strip():
             return self._failure("Could not add social account", "Display name is required.")
-        if not isinstance(external_identifier, str) or not external_identifier.strip():\n            return self._failure("Could not add social account", "The exact platform account ID is required.")\n        if platform in {PublishingPlatform.FACEBOOK, PublishingPlatform.INSTAGRAM} and not external_identifier.strip().isdigit():\n            return self._failure("Could not add social account", "The exact numeric Meta account ID is required.")\n        try:
+        if not isinstance(external_identifier, str) or not external_identifier.strip():
+            return self._failure("Could not add social account", "The exact platform account ID is required.")
+        if platform in {PublishingPlatform.FACEBOOK, PublishingPlatform.INSTAGRAM} and not external_identifier.strip().isdigit():
+            return self._failure("Could not add social account", "The exact numeric Meta account ID is required.")
+        try:
             configured = self._create_account(platform, display_name.strip(), external_identifier.strip(), username)
             if not isinstance(configured, ConfiguredPublishingAccount):
                 raise ValueError("Account creation did not return a configured account.")
@@ -147,7 +159,11 @@ class AccountConnectionController:
             self._state = AccountConnectionsPresentationState(self._state.accounts, self._errors.report("Could not add social account", error).message)
         return self._state
 
-    def add_meta_account(self, platform, display_name: str, external_identifier: str, username: str | None = None) -> AccountConnectionsPresentationState:\n        return self.add_social_account(platform, display_name, external_identifier, username)\n\n    def disconnect(self, account_id: str) -> AccountConnectionsPresentationState:\n        configured = self._find(account_id)
+    def add_meta_account(self, platform, display_name: str, external_identifier: str, username: str | None = None) -> AccountConnectionsPresentationState:
+        return self.add_social_account(platform, display_name, external_identifier, username)
+
+    def disconnect(self, account_id: str) -> AccountConnectionsPresentationState:
+        configured = self._find(account_id)
         if self._disposed or configured is None:
             return self._failure("Could not disconnect account", "Account is unavailable.")
         try:

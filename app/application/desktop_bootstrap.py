@@ -10,7 +10,9 @@ from app.application.composition import ApplicationContainer, compose_applicatio
 from app.application.account_connections import AccountConnectionController, ConfiguredPublishingAccount
 from app.application.credential_onboarding import CredentialOnboardingService
 from app.application.youtube_reconnect import YouTubeOAuthReconnectService
-from app.application.meta_reconnect import MetaOAuthReconnectService\nfrom app.application.tiktok_reconnect import TikTokOAuthReconnectService\nfrom app.application.publishing_orchestrator import PublishingOrchestrator
+from app.application.meta_reconnect import MetaOAuthReconnectService
+from app.application.tiktok_reconnect import TikTokOAuthReconnectService
+from app.application.publishing_orchestrator import PublishingOrchestrator
 from app.application.publishing_policy import PublishingPreflightService
 from app.application.publishing_queue import PublishingQueueService
 from app.application.publishing_scheduler import PublishingSchedulerService
@@ -101,7 +103,10 @@ def build_desktop_runtime(
             except ValueError:
                 continue
             existing = connection_repository.get(workspace.id, account.id)
-            configured_accounts.append(ConfiguredPublishingAccount(\n                reference, CredentialReference(existing.credential_id if existing else f"desktop-{account.id}", reference),\n                account.display_name or account.account_name, account.account_identifier,\n            ))
+            configured_accounts.append(ConfiguredPublishingAccount(
+                reference, CredentialReference(existing.credential_id if existing else f"desktop-{account.id}", reference),
+                account.display_name or account.account_name, account.account_identifier,
+            ))
         onboarding = CredentialOnboardingService(workspace_id=workspace.id, repository=connection_repository, credentials=credential_provider)
         def create_social_account(platform, display_name, external_identifier, username=None):
             if services.accounts.exists_duplicate(workspace.id, platform.value, external_identifier):
@@ -117,10 +122,23 @@ def build_desktop_runtime(
             workspace_id=workspace.id, onboarding=onboarding, accounts=services.accounts,
             scopes=settings.youtube_oauth_scopes, callback_port=settings.youtube_oauth_callback_port,
         )
-        meta_reconnect = MetaOAuthReconnectService(\n            workspace_id=workspace.id, onboarding=onboarding, accounts=services.accounts,\n            callback_port=settings.meta_oauth_callback_port,\n        )\n        tiktok_reconnect = TikTokOAuthReconnectService(\n            workspace_id=workspace.id, onboarding=onboarding, accounts=services.accounts,\n            callback_port=settings.tiktok_oauth_callback_port,\n        )\n        def reconnect_account(account, credential_id, configuration):
+        meta_reconnect = MetaOAuthReconnectService(
+            workspace_id=workspace.id, onboarding=onboarding, accounts=services.accounts,
+            callback_port=settings.meta_oauth_callback_port,
+        )
+        tiktok_reconnect = TikTokOAuthReconnectService(
+            workspace_id=workspace.id, onboarding=onboarding, accounts=services.accounts,
+            callback_port=settings.tiktok_oauth_callback_port,
+        )
+        def reconnect_account(account, credential_id, configuration):
             if account.platform is PublishingPlatform.YOUTUBE:
                 return youtube_reconnect.reconnect(account, credential_id, configuration)
-            if account.platform in {PublishingPlatform.FACEBOOK, PublishingPlatform.INSTAGRAM}:\n                return meta_reconnect.reconnect(account, credential_id, configuration)\n            if account.platform is PublishingPlatform.TIKTOK:\n                return tiktok_reconnect.reconnect(account, credential_id, configuration)\n            raise ValueError("This platform connection flow is unavailable.")\n        connections = AccountConnectionController(
+            if account.platform in {PublishingPlatform.FACEBOOK, PublishingPlatform.INSTAGRAM}:
+                return meta_reconnect.reconnect(account, credential_id, configuration)
+            if account.platform is PublishingPlatform.TIKTOK:
+                return tiktok_reconnect.reconnect(account, credential_id, configuration)
+            raise ValueError("This platform connection flow is unavailable.")
+        connections = AccountConnectionController(
             tuple(configured_accounts), availability=credential_provider, removal=credential_provider,
             adapters={}, onboarding=onboarding, reconnect=reconnect_account, create_account=create_social_account,
         )

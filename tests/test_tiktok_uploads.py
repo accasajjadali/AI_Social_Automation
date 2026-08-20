@@ -11,8 +11,9 @@ def test_tiktok_upload_persistence(tmp_path):
     database_url=f"sqlite:///{tmp_path / 'tiktok.sqlite3'}"
     create_database(database_url)
     repository=TikTokUploadRepository(create_session_factory(database_url))
-    upload=repository.create(workspace_id="workspace-a",project_id="project-a",connected_account_id="account-a",local_file_path="video.mp4",caption="Caption",privacy_level="private",allow_comments=False,allow_duet=False,allow_stitch=False)
-    assert repository.get("workspace-a",upload.id).id==upload.id
+    upload=repository.create(workspace_id="workspace-a",project_id="project-a",connected_account_id="account-a",local_file_path="video.mp4",caption="Caption",privacy_level="private",allow_comments=False,allow_duet=False,allow_stitch=False,user_confirmed=True,music_usage_confirmed=True)
+    stored=repository.get("workspace-a",upload.id)
+    assert stored.id==upload.id and stored.user_confirmed and stored.music_usage_confirmed
     assert repository.get("workspace-b",upload.id) is None
     assert [item.id for item in repository.list("workspace-a")]==[upload.id]
     assert repository.update_progress("workspace-a",upload.id,50).progress==50

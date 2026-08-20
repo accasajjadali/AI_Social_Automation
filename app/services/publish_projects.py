@@ -159,8 +159,6 @@ class TikTokSelection(BaseModel):
         self.privacy_level = self.privacy_level.strip()
         if self.privacy_level not in TIKTOK_PRIVACY:
             raise ValueError("TikTok privacy is invalid")
-        if not self.user_confirmed or not self.music_usage_confirmed:
-            raise ValueError("TikTok upload and music-usage confirmation are required")
         return self
 
 
@@ -271,6 +269,8 @@ def build_instagram_upload_data(request: PublishProjectRequest, selection: Insta
 
 
 def build_tiktok_upload_data(request: PublishProjectRequest, selection: TikTokSelection) -> dict[str, Any]:
+    if not selection.user_confirmed or not selection.music_usage_confirmed:
+        raise ValueError("TikTok upload and music-usage confirmation are required")
     return {
         "workspace_id": request.workspace_id,
         "project_id": request.project_id,

@@ -93,11 +93,15 @@ def test_tiktok_contract_and_mapping_use_tiktok_field_names():
     assert data["local_file_path"] == "D:/media/video.mp4" and data["privacy_level"] == "friends"
 
 
-def test_tiktok_contract_requires_both_explicit_confirmations():
-    with pytest.raises(ValidationError, match="confirmation"):
-        TikTokSelection(connected_account_id="a")
-    with pytest.raises(ValidationError, match="confirmation"):
-        TikTokSelection(connected_account_id="a", user_confirmed=True)
+def test_tiktok_contract_requires_both_explicit_confirmations_before_mapping():
+    value = request({"tiktok": {"connected_account_id": "a"}})
+    with pytest.raises(ValueError, match="confirmation"):
+        build_tiktok_upload_data(value, TikTokSelection(connected_account_id="a"))
+    with pytest.raises(ValueError, match="confirmation"):
+        build_tiktok_upload_data(
+            value,
+            TikTokSelection(connected_account_id="a", user_confirmed=True),
+        )
 
 
 @pytest.mark.parametrize("values", [{"privacy_level": "unknown"}, {"allow_comments": "true"}, {"allow_duet": 1}])

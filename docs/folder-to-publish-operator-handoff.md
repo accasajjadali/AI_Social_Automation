@@ -8,17 +8,19 @@ lineage, prepare subtitles and editable metadata, plan account-specific local
 slots, and record dispatch/recovery state. The deterministic release acceptance
 uses two folders and two accounts and performs no network request.
 
-## What is intentionally blocked
+## What remains externally gated
 
-Live YouTube, Facebook, Instagram, and TikTok posting is not enabled by this
-release. Each platform still requires its official developer approval, OAuth
-setup, controlled account, policy review, and a harmless private/non-public
-pilot. Hosted transcription, face detection, and creative AI also require a
-separate approved engine or provider.
+Official YouTube, Meta, and TikTok transports are present, but they remain
+fail-closed without exact-account OAuth, appropriate developer permissions, and
+the application's explicit approval gates. TikTok public posting is blocked
+until TikTok approves the Content Posting audit; unaudited posting is
+`SELF_ONLY`. Meta accounts outside app roles require Meta App Review and app
+publication.
 
-Local schedules require this desktop application to be running. Do not treat a
-local slot as laptop-off publishing. Platform-native scheduling can be claimed
-only after EXT-07 is completed for the exact approved account.
+Local schedules require this desktop application to be running. YouTube native
+`publishAt` scheduling is available only after the verified private pilot and
+a separate mapping-level public-publishing confirmation. Meta/TikTok scheduling
+must not be described as laptop-off native scheduling.
 
 ## Safe first-use checklist
 
@@ -31,8 +33,9 @@ only after EXT-07 is completed for the exact approved account.
    exact account intended for that folder.
 6. Process a harmless licensed test video locally and review the derivative,
    subtitles, metadata, and planned time.
-7. Keep remote activation disabled until the relevant external gates and
-   controlled pilot are approved.
+7. Enable only the exact platform/mapping mode that has passed its external
+   gates and controlled pilot.
+8. Verify the first remote result before expanding the batch.
 
 ## Recovery
 

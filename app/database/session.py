@@ -21,6 +21,10 @@ def create_database(database_url: str) -> None:
         "schedules": {"youtube_upload_id": "VARCHAR(36)"},
         "schedule_runs": {"youtube_upload_id": "VARCHAR(36)"},
         "publishing_queue_entries": {"external_publication_id": "VARCHAR(128)"},
+        "tiktok_uploads": {
+            "user_confirmed": "BOOLEAN DEFAULT 0",
+            "music_usage_confirmed": "BOOLEAN DEFAULT 0",
+        },
         "youtube_pilot_evidence": {"approved_media_path": "TEXT", "one_file_only": "BOOLEAN DEFAULT 1", "private_only": "BOOLEAN DEFAULT 1", "scheduling_allowed": "BOOLEAN DEFAULT 0", "batch_allowed": "BOOLEAN DEFAULT 0", "retry_after_ambiguous_allowed": "BOOLEAN DEFAULT 0", "pilot_transport_configured": "BOOLEAN DEFAULT 0", "pilot_execution_state": "VARCHAR(32) DEFAULT 'not_started'", "pilot_attempt_id": "VARCHAR(64)", "pilot_video_id": "VARCHAR(128)", "pilot_completed_at": "DATETIME"},
     }
     with engine.begin() as connection:

@@ -83,7 +83,7 @@ class AccountConnectionsPage(QWidget):
         self.connect_button, self.disconnect_button = QPushButton("Connect/Reconnect"), QPushButton("Disconnect")
         for button in (self.refresh_button, self.add_meta_button, self.connect_button, self.disconnect_button): controls.addWidget(button)
         self.accounts, self.status = QListWidget(), QLabel("")
-        self.notice = QLabel("Connecting stores credentials only in Windows Credential Manager on this device. It never enables publishing.")
+        self.notice = QLabel("Connecting stores credentials only in Windows Credential Manager on this device. It never enables publishing. Publishing remains unavailable until platform approval and explicit publishing gates are complete.")
         layout.addLayout(controls); layout.addWidget(self.accounts); layout.addWidget(self.status); layout.addWidget(self.notice); layout.addStretch()
         self.refresh_button.clicked.connect(self.refresh)
         self.add_meta_button.clicked.connect(self._add_meta)

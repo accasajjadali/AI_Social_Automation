@@ -43,3 +43,14 @@ def test_add_social_account_accepts_tiktok_open_id_without_meta_numeric_rule():
     controller = AccountConnectionController((), availability=provider, removal=provider, adapters={}, create_account=create)
     state = controller.add_social_account(PublishingPlatform.TIKTOK, "TikTok Nature", "open-id_A1", "nature")
     assert created and state.accounts[0].external_identifier == "open-id_A1"
+
+
+def test_add_social_account_allows_tiktok_identity_to_be_discovered_during_oauth():
+    provider = FakeCredentialProvider(); created = []
+    def create(platform, display_name, identifier, username):
+        created.append((platform, display_name, identifier, username))
+        account = PublishingAccountReference("pending-tiktok", platform)
+        return ConfiguredPublishingAccount(account, CredentialReference("desktop-pending", account), display_name, "")
+    controller = AccountConnectionController((), availability=provider, removal=provider, adapters={}, create_account=create)
+    state = controller.add_social_account(PublishingPlatform.TIKTOK, "TikTok Nature", "", "nature")
+    assert created and state.accounts[0].account.platform is PublishingPlatform.TIKTOK

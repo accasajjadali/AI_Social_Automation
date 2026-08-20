@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
 from app.application.composition import ApplicationContainer, compose_application
 from app.application.account_connections import AccountConnectionController, ConfiguredPublishingAccount
@@ -109,15 +110,19 @@ def build_desktop_runtime(
             ))
         onboarding = CredentialOnboardingService(workspace_id=workspace.id, repository=connection_repository, credentials=credential_provider)
         def create_social_account(platform, display_name, external_identifier, username=None):
-            if services.accounts.exists_duplicate(workspace.id, platform.value, external_identifier):
+            identifier = external_identifier.strip()
+            pending_tiktok = platform is PublishingPlatform.TIKTOK and not identifier
+            if pending_tiktok:
+                identifier = f"pending-tiktok:{uuid4()}"
+            if services.accounts.exists_duplicate(workspace.id, platform.value, identifier):
                 raise ValueError("This social account is already configured.")
             item = services.accounts.create(
-                workspace.id, platform.value, display_name, external_identifier, username,
+                workspace.id, platform.value, display_name, identifier, username,
             )
             reference = PublishingAccountReference(item.id, platform)
             credential = CredentialReference(f"desktop-{item.id}", reference)
             onboarding.configure(reference, credential.credential_id)
-            return ConfiguredPublishingAccount(reference, credential, display_name, external_identifier)
+            return ConfiguredPublishingAccount(reference, credential, display_name, "" if pending_tiktok else identifier)
         youtube_reconnect = YouTubeOAuthReconnectService(
             workspace_id=workspace.id, onboarding=onboarding, accounts=services.accounts,
             scopes=settings.youtube_oauth_scopes, callback_port=settings.youtube_oauth_callback_port,

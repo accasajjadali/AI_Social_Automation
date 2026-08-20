@@ -109,18 +109,22 @@ class TikTokOAuthReconnectService:
         stored = self.accounts.get(self.workspace_id, account.account_id)
         if stored is None or stored.platform != "tiktok": raise TikTokReconnectError("The selected TikTok account is unavailable.")
         expected = getattr(stored, "account_identifier", None)
-        if not isinstance(expected, str) or not expected.strip(): raise TikTokReconnectError("Configure the exact TikTok Open ID first.")
+        if not isinstance(expected, str) or not expected.strip(): raise TikTokReconnectError("The TikTok account record is incomplete.")
         configuration = TikTokOAuthConfiguration.from_json(client_configuration)
         try:
             code, verifier = self.authorization_runner.authorize(configuration, secrets.token_urlsafe(32))
             payload = self.oauth_client.exchange_code(configuration, code, verifier, self.authorization_runner.redirect_uri)
         except TikTokReconnectError: raise
         except Exception: raise TikTokReconnectError("TikTok authorization did not complete. Try connecting again.") from None
-        if payload["open_id"] != expected.strip(): raise TikTokReconnectError("The authorized TikTok account does not match the selected account.")
+        pending_identity = expected.startswith("pending-tiktok:")
+        if not pending_identity and payload["open_id"] != expected.strip():
+            raise TikTokReconnectError("The authorized TikTok account does not match the selected account.")
         stored_material = {key: payload[key] for key in ("access_token", "refresh_token", "open_id", "scope", "expires_in", "refresh_expires_in") if key in payload}
         try:
             connection = self.onboarding.connect(account, credential_id, CredentialMaterial(json.dumps(stored_material, separators=(",", ":"), sort_keys=True)))
-            self.accounts.update(self.workspace_id, account.account_id, status="connected", is_active=True,
-                                 last_connected_at=self.now(), last_validation_at=self.now())
+            values = {"status": "connected", "is_active": True, "last_connected_at": self.now(),
+                      "last_validation_at": self.now()}
+            if pending_identity: values["account_identifier"] = payload["open_id"]
+            self.accounts.update(self.workspace_id, account.account_id, **values)
             return connection
         except Exception: raise TikTokReconnectError("Credential storage could not complete. Try connecting again.") from None

@@ -44,5 +44,12 @@ def test_tiktok_open_id_mismatch_does_not_store():
     assert not provider.retrieve(CredentialReference("credential",account)).material
 
 
+def test_pending_tiktok_identity_is_replaced_by_authorized_open_id():
+    service,provider,accounts=build("pending-tiktok:local","authorized-open-id"); account=PublishingAccountReference("a",PublishingPlatform.TIKTOK)
+    service.reconnect(account,"credential",config())
+    assert accounts.updated[0]["account_identifier"] == "authorized-open-id"
+    assert provider.retrieve(CredentialReference("credential",account)).material
+
+
 def test_tiktok_configuration_repr_redacts_secret():
     assert "never-log" not in repr(TikTokOAuthConfiguration.from_json(config()))

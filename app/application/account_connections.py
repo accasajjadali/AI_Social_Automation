@@ -142,8 +142,8 @@ class AccountConnectionController:
             return self._failure("Could not add social account", "Select Facebook, Instagram, or TikTok.")
         if not isinstance(display_name, str) or not display_name.strip():
             return self._failure("Could not add social account", "Display name is required.")
-        if not isinstance(external_identifier, str) or not external_identifier.strip():
-            return self._failure("Could not add social account", "The exact platform account ID is required.")
+        if not isinstance(external_identifier, str):
+            return self._failure("Could not add social account", "The platform account ID must be text.")
         if platform in {PublishingPlatform.FACEBOOK, PublishingPlatform.INSTAGRAM} and not external_identifier.strip().isdigit():
             return self._failure("Could not add social account", "The exact numeric Meta account ID is required.")
         try:

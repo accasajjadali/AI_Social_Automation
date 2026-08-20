@@ -11,8 +11,10 @@ implemented. The deterministic release fixture uses no network access.
 Guarded official transports and desktop OAuth onboarding now exist for
 YouTube, Meta, and TikTok. Connecting an account never enables publishing:
 exact-account checks, local review, explicit confirmation, platform approval,
-and privacy gates still apply. Local schedules require the desktop to remain
-running. See [social platform setup](docs/social-platform-setup.md),
+and privacy gates still apply. Without approved platform credentials and
+explicit activation, these integrations are not available for real publishing.
+Local schedules require the desktop to remain running. See
+[social platform setup](docs/social-platform-setup.md),
 [operator handoff](docs/folder-to-publish-operator-handoff.md), and the
 [release manifest](docs/folder-to-publish-release-manifest.json).
 

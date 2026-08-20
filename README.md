@@ -8,10 +8,12 @@ boundaries, clip/edit/render/subtitle lineage, editable metadata, local schedule
 planning, fail-closed platform adapters, and duplicate-safe dispatch recovery are
 implemented. The deterministic release fixture uses no network access.
 
-Live platform posting is **not enabled yet**. It remains blocked until the
-applicable Google, Meta, or TikTok OAuth/API/account approvals and controlled
-pilot are completed. Local schedules require the desktop to remain running.
-See [operator handoff](docs/folder-to-publish-operator-handoff.md) and the
+Guarded official transports and desktop OAuth onboarding now exist for
+YouTube, Meta, and TikTok. Connecting an account never enables publishing:
+exact-account checks, local review, explicit confirmation, platform approval,
+and privacy gates still apply. Local schedules require the desktop to remain
+running. See [social platform setup](docs/social-platform-setup.md),
+[operator handoff](docs/folder-to-publish-operator-handoff.md), and the
 [release manifest](docs/folder-to-publish-release-manifest.json).
 
 
@@ -65,10 +67,10 @@ signing artifact exists. See
 | SQLite queue, retry state, cancellation, and recovery records | Local durable functionality. |
 | Publishing domain, account presentation, draft composition, schedules, and publishing queue UI | Local/offline by default. Controlled activation is fail-closed and does not bind a transport in normal desktop composition. |
 | YouTube legacy upload service | Source and mocked tests exist; it requires separately configured Google credentials and is not wired into the Stage 6 desktop composition. |
-| Facebook and Instagram publishing | Local records and mocked boundaries exist; no configured Graph client is supplied. |
-| TikTok publishing | Local records/worker boundary exist; the transport is intentionally unconfigured. |
+| Facebook and Instagram publishing | Exact-account Meta onboarding and guarded Graph transports are wired; real use requires the configured developer app, permissions, and explicit queued upload. |
+| TikTok publishing | Desktop OAuth, creator checks, consent gates, compliant file upload, and status polling are wired; unaudited clients remain private-only. |
 | Controlled YouTube private pilot | One manually authorized private pilot completed with safe local evidence. General desktop publishing remains disabled. |
-| OAuth onboarding from the desktop | Explicit YouTube reconnect/onboarding stores credentials only in Windows Credential Manager; it does not enable publishing. |
+| OAuth onboarding from the desktop | Explicit YouTube, Meta, and TikTok reconnect stores credentials through Windows Credential Manager; it does not enable publishing. |
 | AI Metadata Studio | Offline deterministic Mock generation, Channel Profiles, platform guidance, and editable local results. Hosted AI providers remain disabled placeholders. |
 | Installer, automatic updates, cloud sync, analytics, hosted AI generation | Not supported. |
 
@@ -129,6 +131,7 @@ configuration, documentation, or command history.
 - [Architecture](docs/architecture.md)
 - [Windows setup and operations](docs/windows-setup.md)
 - [Platform support matrix](docs/platform-support.md)
+- [Social platform setup](docs/social-platform-setup.md)
 - [Release governance](docs/release-governance.md)
 - [Windows build evidence](docs/windows-build-evidence.md)
 - [Stage 8 release handoff](docs/release-manifest.md)

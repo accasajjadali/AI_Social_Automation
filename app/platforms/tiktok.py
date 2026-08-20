@@ -93,7 +93,10 @@ class TikTokPublishingBoundary:
             raise TikTokTransportError("Unaudited TikTok clients may only publish privately.")
         size = path.stat().st_size
         chunk = min(self.chunk_size, size)
-        count = (size + chunk - 1) // chunk
+        # TikTok defines total_chunk_count as floor(video_size / chunk_size).
+        # Any trailing bytes belong to the final chunk rather than a separate,
+        # potentially undersized request.
+        count = max(size // chunk, 1)
         body = {"post_info": {"title": upload.title, "privacy_level": upload.privacy_level, "disable_comment": not upload.allow_comments, "disable_duet": not upload.allow_duet, "disable_stitch": not upload.allow_stitch, "brand_content_toggle": False, "brand_organic_toggle": False}, "source_info": {"source": "FILE_UPLOAD", "video_size": size, "chunk_size": chunk, "total_chunk_count": count}}
         if upload.allow_comments and creator_info.get("comment_disabled") is True:
             raise TikTokTransportError("TikTok comments are unavailable for this creator.")
@@ -110,10 +113,18 @@ class TikTokPublishingBoundary:
         total = path.stat().st_size
         url = session["upload_url"]
         content_type = mimetypes.guess_type(path.name)[0] or "video/mp4"
+        chunk_size = min(self.chunk_size, total)
+        chunk_count = max(total // chunk_size, 1)
         with path.open("rb") as stream:
             offset = 0
-            while offset < total:
-                chunk = stream.read(self.chunk_size)
+            for chunk_index in range(chunk_count):
+                # Merge every trailing byte into the final chunk. TikTok permits
+                # that final request to exceed chunk_size (up to its documented
+                # final-chunk limit) and rejects an extra undersized remainder.
+                amount = chunk_size if chunk_index + 1 < chunk_count else total - offset
+                chunk = stream.read(amount)
+                if len(chunk) != amount:
+                    raise TikTokTransportError("TikTok video file changed during upload.")
                 end = offset + len(chunk) - 1
                 self.client.request("PUT", url, headers={"Content-Type": content_type, "Content-Length": str(len(chunk)), "Content-Range": f"bytes {offset}-{end}/{total}"}, body=chunk)
                 offset = end + 1

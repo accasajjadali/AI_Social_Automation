@@ -147,6 +147,8 @@ class TikTokSelection(BaseModel):
     allow_comments: StrictBool = False
     allow_duet: StrictBool = False
     allow_stitch: StrictBool = False
+    user_confirmed: StrictBool = False
+    music_usage_confirmed: StrictBool = False
 
     @model_validator(mode="after")
     def valid_tiktok_values(self) -> "TikTokSelection":
@@ -157,6 +159,8 @@ class TikTokSelection(BaseModel):
         self.privacy_level = self.privacy_level.strip()
         if self.privacy_level not in TIKTOK_PRIVACY:
             raise ValueError("TikTok privacy is invalid")
+        if not self.user_confirmed or not self.music_usage_confirmed:
+            raise ValueError("TikTok upload and music-usage confirmation are required")
         return self
 
 
@@ -277,6 +281,8 @@ def build_tiktok_upload_data(request: PublishProjectRequest, selection: TikTokSe
         "allow_comments": selection.allow_comments,
         "allow_duet": selection.allow_duet,
         "allow_stitch": selection.allow_stitch,
+        "user_confirmed": selection.user_confirmed,
+        "music_usage_confirmed": selection.music_usage_confirmed,
         "status": "queued",
         "progress": 0,
         "attempts": 0,

@@ -61,6 +61,21 @@ class MetaGraphOAuthClient:
             raise MetaReconnectError("Meta did not return a usable access token.")
         return token
 
+    def exchange_long_lived_token(self, configuration: MetaOAuthConfiguration, user_access_token: str) -> str:
+        query = urlencode({
+            "grant_type": "fb_exchange_token",
+            "client_id": configuration.app_id,
+            "client_secret": configuration.app_secret,
+            "fb_exchange_token": user_access_token,
+        })
+        payload = self._get_json(
+            f"https://graph.facebook.com/{self.graph_version}/oauth/access_token?{query}"
+        )
+        token = payload.get("access_token")
+        if not isinstance(token, str) or not token:
+            raise MetaReconnectError("Meta did not return a usable long-lived access token.")
+        return token
+
     def list_pages(self, user_access_token: str) -> tuple[dict, ...]:
         fields = "id,name,access_token,instagram_business_account{id,username}"
         url = f"https://graph.facebook.com/{self.graph_version}/me/accounts?" + urlencode({"fields": fields, "limit": "100", "access_token": user_access_token})
@@ -168,7 +183,8 @@ class MetaOAuthReconnectService:
         try:
             code = self.authorization_runner.authorize(configuration, self.SCOPES, state)
             user_token = self.oauth_client.exchange_code(configuration, code, self.authorization_runner.redirect_uri)
-            pages = self.oauth_client.list_pages(user_token)
+            long_lived_token = self.oauth_client.exchange_long_lived_token(configuration, user_token)
+            pages = self.oauth_client.list_pages(long_lived_token)
             selected = self._select_exact_account(account.platform, expected.strip(), pages)
             material = CredentialMaterial(json.dumps(selected, separators=(",", ":"), sort_keys=True))
         except MetaReconnectError:

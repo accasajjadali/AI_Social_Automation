@@ -77,8 +77,8 @@ def build_parser():
  for name in ("upload-retry","upload-cancel"):
   a=igs.add_parser(name);a.add_argument("--workspace",required=True);a.add_argument("upload_id")
  tk=s.add_parser("tiktok");tks=tk.add_subparsers(dest="sub",required=True)
- a=tks.add_parser("upload");a.add_argument("--workspace",required=True);a.add_argument("--project");a.add_argument("--account",required=True);a.add_argument("--file",required=True);a.add_argument("--caption",default="");a.add_argument("--privacy",default="private");a.add_argument("--allow-comments",default=False);a.add_argument("--allow-duet",default=False);a.add_argument("--allow-stitch",default=False)
- a=tks.add_parser("schedule");a.add_argument("--workspace",required=True);a.add_argument("--project",required=True);a.add_argument("--account",required=True);a.add_argument("--file",required=True);a.add_argument("--caption",default="");a.add_argument("--privacy",default="private");a.add_argument("--publish-at",required=True);a.add_argument("--timezone",required=True)
+ a=tks.add_parser("upload");a.add_argument("--workspace",required=True);a.add_argument("--project");a.add_argument("--account",required=True);a.add_argument("--file",required=True);a.add_argument("--caption",default="");a.add_argument("--privacy",default="private");a.add_argument("--allow-comments",default=False);a.add_argument("--allow-duet",default=False);a.add_argument("--allow-stitch",default=False);a.add_argument("--confirm-upload",action="store_true");a.add_argument("--confirm-music-usage",action="store_true")
+ a=tks.add_parser("schedule");a.add_argument("--workspace",required=True);a.add_argument("--project",required=True);a.add_argument("--account",required=True);a.add_argument("--file",required=True);a.add_argument("--caption",default="");a.add_argument("--privacy",default="private");a.add_argument("--publish-at",required=True);a.add_argument("--timezone",required=True);a.add_argument("--confirm-upload",action="store_true");a.add_argument("--confirm-music-usage",action="store_true")
  a=tks.add_parser("upload-status");a.add_argument("--workspace",required=True);a.add_argument("upload_id")
  a=tks.add_parser("upload-list");a.add_argument("--workspace",required=True)
  for name in ("upload-retry","upload-cancel"):
@@ -262,9 +262,9 @@ def main(argv=None):
   try:
    ws=_ws(c,user,args.workspace,"viewer" if args.sub in {"upload-status","upload-list"} else "manager")
    if args.sub=="upload":
-    account=c.account_service.get(user,ws,args.account);project=_project(c,ws,args.project) if args.project else None;item=c.tiktok_upload_service.create(user,ws,account,args.file,args.caption,args.privacy,args.allow_comments,args.allow_duet,args.allow_stitch,project);job=c.queue.enqueue(user,ws,"tiktok_upload_video",{"workspace_id":ws.id,"social_account_id":account.id,"tiktok_upload_id":item.id},project);print(f"TikTok upload queued: {item.id}\nJob ID: {job.id}")
+    account=c.account_service.get(user,ws,args.account);project=_project(c,ws,args.project) if args.project else None;item=c.tiktok_upload_service.create(user,ws,account,args.file,args.caption,args.privacy,args.allow_comments,args.allow_duet,args.allow_stitch,project,args.confirm_upload,args.confirm_music_usage);job=c.queue.enqueue(user,ws,"tiktok_upload_video",{"workspace_id":ws.id,"social_account_id":account.id,"tiktok_upload_id":item.id},project);print(f"TikTok upload queued: {item.id}\nJob ID: {job.id}")
    elif args.sub=="schedule":
-    account=c.account_service.get(user,ws,args.account);project=_project(c,ws,args.project);item,schedule=c.tiktok_upload_service.schedule(user,ws,account,args.file,args.caption,args.publish_at,args.timezone,project,args.privacy);print(f"TikTok upload scheduled: {item.id}\nSchedule ID: {schedule.id}")
+    account=c.account_service.get(user,ws,args.account);project=_project(c,ws,args.project);item,schedule=c.tiktok_upload_service.schedule(user,ws,account,args.file,args.caption,args.publish_at,args.timezone,project,args.privacy,user_confirmed=args.confirm_upload,music_usage_confirmed=args.confirm_music_usage);print(f"TikTok upload scheduled: {item.id}\nSchedule ID: {schedule.id}")
    elif args.sub=="upload-status":
     item=c.tiktok_uploads.get(ws.id,args.upload_id)
     if not item:raise ValueError("Upload not found")

@@ -27,8 +27,19 @@ def test_add_meta_account_rejects_missing_exact_identifier_without_creation():
     assert "required" in state.message.lower()
 
 
-def test_add_meta_account_rejects_unsupported_platform():
+def test_add_meta_account_compatibility_alias_rejects_unsupported_platform():
     provider = FakeCredentialProvider()
     controller = AccountConnectionController((), availability=provider, removal=provider, adapters={}, create_account=lambda *_: None)
-    state = controller.add_meta_account(PublishingPlatform.TIKTOK, "Name", "123", None)
-    assert not state.accounts and "facebook or instagram" in state.message.lower()
+    state = controller.add_meta_account(PublishingPlatform.YOUTUBE, "Name", "123", None)
+    assert not state.accounts and "facebook" in state.message.lower()
+
+
+def test_add_social_account_accepts_tiktok_open_id_without_meta_numeric_rule():
+    provider = FakeCredentialProvider(); created = []
+    def create(platform, display_name, identifier, username):
+        created.append((platform, display_name, identifier, username))
+        account = PublishingAccountReference("tiktok-account", platform)
+        return ConfiguredPublishingAccount(account, CredentialReference("desktop-tiktok", account), display_name, identifier)
+    controller = AccountConnectionController((), availability=provider, removal=provider, adapters={}, create_account=create)
+    state = controller.add_social_account(PublishingPlatform.TIKTOK, "TikTok Nature", "open-id_A1", "nature")
+    assert created and state.accounts[0].external_identifier == "open-id_A1"

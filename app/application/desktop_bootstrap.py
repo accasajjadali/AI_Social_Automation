@@ -110,7 +110,7 @@ def build_desktop_runtime(
         onboarding = CredentialOnboardingService(workspace_id=workspace.id, repository=connection_repository, credentials=credential_provider)
         def create_social_account(platform, display_name, external_identifier, username=None):
             if services.accounts.exists_duplicate(workspace.id, platform.value, external_identifier):
-                raise ValueError("This Meta account is already configured.")
+                raise ValueError("This social account is already configured.")
             item = services.accounts.create(
                 workspace.id, platform.value, display_name, external_identifier, username,
             )

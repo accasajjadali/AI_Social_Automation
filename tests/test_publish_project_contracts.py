@@ -25,7 +25,7 @@ def request(platforms, **overrides):
 
 
 def test_publish_contract_order_and_source_media_mapping():
-    value = validate_publish_project(request({"tiktok": {"connected_account_id": "a"}, "youtube": {"social_account_id": "b", "title": "x", "category_id": "22", "file_size_bytes": 1}}))
+    value = validate_publish_project(request({"tiktok": {"connected_account_id": "a", "user_confirmed": True, "music_usage_confirmed": True}, "youtube": {"social_account_id": "b", "title": "x", "category_id": "22", "file_size_bytes": 1}}))
     assert list(value.platforms) == ["youtube", "tiktok"]
     assert build_publish_project_data(value)["source_media_path"] == "D:/media/video.mp4"
 
@@ -43,7 +43,7 @@ def test_publish_contract_requires_identity_and_source_media(field, value):
 
 
 def test_description_is_preserved():
-    value = request({"tiktok": {"connected_account_id": "a"}}, description="  Description  ")
+    value = request({"tiktok": {"connected_account_id": "a", "user_confirmed": True, "music_usage_confirmed": True}}, description="  Description  ")
     assert build_publish_project_data(value)["description"] == "Description"
 
 
@@ -87,16 +87,23 @@ def test_instagram_rejects_blank_caption():
 
 
 def test_tiktok_contract_and_mapping_use_tiktok_field_names():
-    selection = TikTokSelection(connected_account_id="a", caption=" Caption ", privacy_level="friends", allow_comments=True)
+    selection = TikTokSelection(connected_account_id="a", caption=" Caption ", privacy_level="friends", allow_comments=True, user_confirmed=True, music_usage_confirmed=True)
     data = build_tiktok_upload_data(request({"tiktok": selection.model_dump()}), selection)
-    assert set(data) == {"workspace_id", "project_id", "connected_account_id", "local_file_path", "caption", "privacy_level", "allow_comments", "allow_duet", "allow_stitch", "status", "progress", "attempts"}
+    assert set(data) == {"workspace_id", "project_id", "connected_account_id", "local_file_path", "caption", "privacy_level", "allow_comments", "allow_duet", "allow_stitch", "user_confirmed", "music_usage_confirmed", "status", "progress", "attempts"}
     assert data["local_file_path"] == "D:/media/video.mp4" and data["privacy_level"] == "friends"
+
+
+def test_tiktok_contract_requires_both_explicit_confirmations():
+    with pytest.raises(ValidationError, match="confirmation"):
+        TikTokSelection(connected_account_id="a")
+    with pytest.raises(ValidationError, match="confirmation"):
+        TikTokSelection(connected_account_id="a", user_confirmed=True)
 
 
 @pytest.mark.parametrize("values", [{"privacy_level": "unknown"}, {"allow_comments": "true"}, {"allow_duet": 1}])
 def test_tiktok_rejects_invalid_privacy_and_non_boolean_values(values):
     with pytest.raises(ValidationError):
-        TikTokSelection(connected_account_id="a", **values)
+        TikTokSelection(connected_account_id="a", user_confirmed=True, music_usage_confirmed=True, **values)
 
 
 def test_association_mapping_uses_exact_field_names():
@@ -106,8 +113,8 @@ def test_association_mapping_uses_exact_field_names():
 def test_contracts_and_mappings_have_no_secret_like_fields():
     request_fields = set(PublishProjectRequest.model_fields) | set(PublishProjectResult.model_fields)
     mappings = [
-        build_publish_project_data(request({"tiktok": {"connected_account_id": "a"}})),
-        build_tiktok_upload_data(request({"tiktok": {"connected_account_id": "a"}}), TikTokSelection(connected_account_id="a")),
+        build_publish_project_data(request({"tiktok": {"connected_account_id": "a", "user_confirmed": True, "music_usage_confirmed": True}})),
+        build_tiktok_upload_data(request({"tiktok": {"connected_account_id": "a", "user_confirmed": True, "music_usage_confirmed": True}}), TikTokSelection(connected_account_id="a", user_confirmed=True, music_usage_confirmed=True)),
         build_publish_project_item_data("project", "tiktok", "upload"),
     ]
     assert not any(word in " ".join(request_fields | set().union(*(set(item) for item in mappings))).lower() for word in ("token", "secret", "credential", "cookie", "oauth"))

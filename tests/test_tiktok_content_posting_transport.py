@@ -50,6 +50,33 @@ def test_tiktok_direct_post_queries_creator_uploads_and_polls(tmp_path):
     assert [call[2]["Content-Range"] for call in http.calls[2:4]] == ["bytes 0-3/8", "bytes 4-7/8"]
 
 
+def test_tiktok_trailing_bytes_are_merged_into_the_final_chunk(tmp_path):
+    video = tmp_path / "remainder.mp4"
+    video.write_bytes(b"abcdefghij")
+    ok = {"error": {"code": "ok"}}
+    http = FakeHttp([
+        {**ok, "data": {"publish_id": "publish-1", "upload_url": "https://upload.test/one"}},
+        {}, {},
+    ])
+    transport = TikTokPublishingBoundary(http, chunk_size=4)
+
+    session = transport.initialise("secret-token", request(video), creator())
+    transport.transfer("secret-token", request(video), session)
+
+    initial = json.loads(http.calls[0][3])
+    assert initial["source_info"] == {
+        "source": "FILE_UPLOAD",
+        "video_size": 10,
+        "chunk_size": 4,
+        "total_chunk_count": 2,
+    }
+    assert [call[2]["Content-Range"] for call in http.calls[1:]] == [
+        "bytes 0-3/10",
+        "bytes 4-9/10",
+    ]
+    assert [len(call[3]) for call in http.calls[1:]] == [4, 6]
+
+
 def test_tiktok_unaudited_public_post_is_blocked_before_initialisation(tmp_path):
     video = tmp_path / "safe.mp4"
     video.write_bytes(b"video")

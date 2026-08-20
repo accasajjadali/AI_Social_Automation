@@ -34,9 +34,11 @@ class Runner:
 
 
 class Client:
-    def __init__(self, pages): self.pages = pages
+    def __init__(self, pages): self.pages = pages; self.exchanges = []
     def exchange_code(self, configuration, code, redirect_uri): return "user-token"
-    def list_pages(self, token): assert token == "user-token"; return self.pages
+    def exchange_long_lived_token(self, configuration, token):
+        self.exchanges.append((configuration.app_id, token)); return "long-lived-user-token"
+    def list_pages(self, token): assert token == "long-lived-user-token"; return self.pages
 
 
 def service(platform, identifier, pages):

@@ -19,6 +19,7 @@ class FolderScheduledPrivateUploadError(ValueError):
 class FolderScheduledPrivateUploadStatus:
     enabled: bool
     message: str
+    public_enabled: bool = False
 
 
 @dataclass(frozen=True)
@@ -63,12 +64,24 @@ class FolderScheduledPrivateUploadService:
             and isinstance(settings.get("verified_pilot_video_id"), str)
             and bool(settings.get("verified_pilot_video_id"))
         )
-        message = (
-            "Enabled: approved videos upload as PRIVATE at their local schedule while this app and laptop are running."
-            if enabled
-            else "Disabled: scheduled videos will not upload automatically."
+        public_enabled = bool(
+            enabled
+            and settings.get("publish_mode") == "scheduled_public"
+            and settings.get("user_confirmed_public") is True
         )
-        return FolderScheduledPrivateUploadStatus(enabled, message)
+        if public_enabled:
+            message = (
+                "Enabled: approved videos upload privately in advance and YouTube makes "
+                "them PUBLIC at their assigned time."
+            )
+        elif enabled:
+            message = (
+                "Enabled: approved videos upload as PRIVATE at their local schedule while "
+                "this app and laptop are running."
+            )
+        else:
+            message = "Disabled: scheduled videos will not upload automatically."
+        return FolderScheduledPrivateUploadStatus(enabled, message, public_enabled)
 
     def enable(self, mapping_id: str, source_file_id: str, *, confirmed: bool):
         if confirmed is not True:
@@ -106,6 +119,25 @@ class FolderScheduledPrivateUploadService:
         )
         return self.status(mapping_id)
 
+    def enable_public(self, mapping_id: str, source_file_id: str, *, confirmed: bool):
+        """Upgrade an already verified private mapping to native YouTube scheduling."""
+        if confirmed is not True:
+            raise FolderScheduledPrivateUploadError("Explicit public-publishing confirmation is required.")
+        # Always revalidate the exact pilot/account selected for this public opt-in.
+        self.enable(mapping_id, source_file_id, confirmed=True)
+        mapping = self.routing.get_mapping(self.workspace_id, mapping_id)
+        configuration = dict(mapping.configuration)
+        settings = dict(configuration.get(_CONFIG_KEY, {}))
+        settings.update({
+            "publish_mode": "scheduled_public",
+            "user_confirmed_public": True,
+        })
+        configuration[_CONFIG_KEY] = settings
+        self.routing.update_mapping_configuration(
+            self.workspace_id, mapping_id, configuration
+        )
+        return self.status(mapping_id)
+
     def disable(self, mapping_id: str):
         mapping = self.routing.get_mapping(self.workspace_id, mapping_id)
         if mapping is None:
@@ -133,11 +165,19 @@ class FolderScheduledPrivateUploadService:
                 continue
             for source in self.routing.list_source_files(self.workspace_id, mapping.id):
                 schedule = self.render_scheduler.status(mapping.id, source.id)
-                if (
-                    schedule is None
-                    or schedule.state != "pending"
-                    or self._utc(schedule.due_at) > self._utc(current)
-                ):
+                automatic = self.status(mapping.id)
+                if schedule is None or schedule.state != "pending":
+                    continue
+                due_at = self._utc(schedule.due_at)
+                if not automatic.public_enabled and due_at > self._utc(current):
+                    continue
+                if automatic.public_enabled and due_at <= self._utc(current):
+                    events.append(FolderScheduledPrivateUploadEvent(
+                        mapping.id,
+                        source.id,
+                        "blocked",
+                        "The public posting time was missed. Assign a new future schedule before uploading.",
+                    ))
                     continue
                 try:
                     upload = self.preparation.status(mapping.id, source.id)
@@ -147,7 +187,10 @@ class FolderScheduledPrivateUploadService:
                         result = upload
                     elif upload.upload_status == "pending" and not upload.attempt_count:
                         result = self.uploader.execute_once(
-                            mapping.id, source.id, confirmed=True
+                            mapping.id,
+                            source.id,
+                            confirmed=True,
+                            publish_at=due_at if automatic.public_enabled else None,
                         )
                     else:
                         events.append(FolderScheduledPrivateUploadEvent(
@@ -159,11 +202,16 @@ class FolderScheduledPrivateUploadService:
                         continue
                     self._complete_schedule(schedule)
                     self._mark_published(source)
+                    message = (
+                        f"Private upload completed; YouTube will make it PUBLIC at {due_at.isoformat()}: {result.youtube_video_id}"
+                        if automatic.public_enabled
+                        else f"Private YouTube upload completed: {result.youtube_video_id}"
+                    )
                     events.append(FolderScheduledPrivateUploadEvent(
                         mapping.id,
                         source.id,
                         "completed",
-                        f"Private YouTube upload completed: {result.youtube_video_id}",
+                        message,
                     ))
                 except Exception:
                     events.append(FolderScheduledPrivateUploadEvent(

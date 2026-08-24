@@ -2,28 +2,31 @@
 
 | Platform or capability | Repository state | Supported end-user claim |
 | --- | --- | --- |
-| Stage 6 generic publishing adapters | Deterministic in-memory fake adapters | Offline testing and local UI state only. |
-| YouTube legacy service | Google-client code plus mocked tests | Requires separate Google OAuth/client configuration; not wired to the desktop publishing flow. |
-| Controlled YouTube private pilot | A single manually authorized private pilot has safe local evidence; tests use injected fake transport | General publishing is disabled. Normal desktop composition has no active remote adapter; a new action requires explicit governed activation. |
-| Facebook Page video | Local persistence/service with an unconfigured Graph boundary | Not available for real publishing. |
-| Instagram Reels | Local persistence/service with an unconfigured Graph boundary | Not available for real publishing. |
-| TikTok | Local persistence/worker with an unimplemented transport boundary | Not available for real publishing. |
-| Scheduler records | Durable local schedule/queue models with fail-closed activation gate | Local planning/state by default. Remote dispatch remains disabled unless a governed per-account YouTube pilot is explicitly activated. |
+| Folder-to-Publish local workflow | Folder mapping, scan, local AI draft, explicit review/batch approval, render, and local slot assignment are implemented | Original source videos remain unchanged; remote work still follows platform-specific gates. |
+| YouTube private pilot | Real resumable transport, exact-channel verification, and explicit one-video pilot are wired | One explicitly confirmed private pilot can be uploaded and verified. |
+| YouTube native scheduling | Separate post-pilot public opt-in passes a future `publishAt` while uploading privately in advance | YouTube can make an approved video public at its assigned time after the user enables this exact mapping. |
+| Facebook Page video | Meta OAuth exact-Page selection and Graph Page-video transport are wired | Requires a connected permitted Page, approved Meta permissions, and an explicit queued upload. |
+| Instagram Reels | Meta OAuth exact linked-professional-account selection and resumable Reel transport are wired | Requires a connected professional account, approved Meta permissions, and an explicit queued upload. |
+| TikTok direct post | Desktop OAuth/PKCE, creator-info checks, compliant chunk transfer, status polling, and consent gates are wired | Unaudited clients are private-only. Public direct posting remains blocked until TikTok audit approval. |
+| Scheduler records | Durable local schedule/queue models with fail-closed activation | Local automation requires the desktop and computer to remain running unless the platform has accepted a native future release time. |
 
-Any real integration requires platform approval, developer credentials, scopes,
-quota/terms review, and an explicit user consent/onboarding design. Credentials
-must remain outside UI state, queue payloads, logs, manifests, and source
-control. Do not interpret a connected-looking account record, mocked test, or
-queued row as a successful remote publication.
+All integrations require platform developer configuration, appropriate scopes,
+an exact authorized destination account, and the application's explicit
+approval gates. A connected account never enables publishing by itself.
+Credentials remain outside UI state, queue payloads, logs, manifests, and source
+control.
 
-Desktop one-time scheduling is local-only. See [`scheduling.md`](scheduling.md)
-for UTC, catch-up, claim recovery, shutdown, and offline-dispatch policy.
+See [social platform setup](social-platform-setup.md) for callbacks,
+permissions, onboarding, and current external-review limitations.
 
 ## Desktop credential storage
 
-The desktop supports explicit YouTube connect/reconnect through Windows
-Credential Manager only. SQLite retains an opaque reference; there is no
-plaintext settings, configuration, log, diagnostic, backup, or fallback store.
-Onboarding requires user consent and still does not enable remote publishing.
-Existing encrypted legacy records remain opaque and are never exported or
-migrated automatically.
+The Accounts screen supports explicit YouTube, Meta, and TikTok
+connect/reconnect. Credential material is stored through Windows Credential
+Manager; SQLite keeps only opaque references. OAuth client secrets are used in
+memory for the user-started authorization and are not written to application
+configuration.
+
+Disconnecting removes the local credential material. It does not delete remote
+posts or revoke the provider grant automatically; use the provider's own account
+settings when remote revocation is also required.

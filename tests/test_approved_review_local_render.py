@@ -50,7 +50,7 @@ def test_v10_migration_adds_plan_and_result_persistence(tmp_path):
     with engine.begin() as c:
         c.execute(text("CREATE TABLE application_migrations(version INTEGER PRIMARY KEY,applied_at TEXT NOT NULL)"))
         for version in range(1,10):c.execute(text("INSERT INTO application_migrations VALUES(:v,CURRENT_TIMESTAMP)"),{"v":version})
-    assert apply_migrations(engine)==CURRENT_SCHEMA_VERSION==10
+    assert apply_migrations(engine)==CURRENT_SCHEMA_VERSION==11
     assert {"plan_json","output_hash","status","progress","safe_error_code","created_at","updated_at"}<={x["name"] for x in inspect(engine).get_columns("approved_review_renders")}
 
 

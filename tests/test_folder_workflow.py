@@ -148,3 +148,48 @@ def test_active_mapping_run_queues_another_approved_source(tmp_path):
         if item.id == "source-a-2"
     )
     assert source.state.value == "queued"
+
+
+def test_batch_analysis_creates_all_missing_reviews_for_one_mapping(tmp_path):
+    vision = _Vision()
+    controller, _repo, _scanner = _controller(tmp_path, vision=vision)
+
+    result = controller.analyze_all("map-a")
+
+    assert result.analyzed == 1 and result.failed == 0
+    assert controller.review("map-a", "source-a") is not None
+    assert controller.review("map-b", "source-b") is None
+
+
+def test_one_batch_confirmation_approves_renders_and_schedules_reviewed_sources(tmp_path):
+    controller, _repo, _scanner = _controller(tmp_path, vision=_Vision())
+    controller.analyze("map-a", "source-a")
+
+    class Renderer:
+        def __init__(self): self.completed = set()
+        def current_completed(self, workspace_id, mapping_id, source_id):
+            return object() if source_id in self.completed else None
+        def render(self, workspace_id, mapping_id, source_id, *, progress=None):
+            self.completed.add(source_id)
+            return object()
+        def status(self, workspace_id, mapping_id, source_id): return None
+
+    class RenderScheduler:
+        def __init__(self): self.scheduled = set()
+        def status(self, mapping_id, source_id):
+            return object() if source_id in self.scheduled else None
+        def schedule(self, mapping_id, source_id):
+            self.scheduled.add(source_id)
+            return object()
+
+    controller._approved_renderer = Renderer()
+    controller._render_scheduler = RenderScheduler()
+
+    result = controller.approve_and_prepare_all_reviewed(
+        "map-a", confirmed=True
+    )
+
+    assert (result.approved, result.rendered, result.scheduled, result.failed) == (
+        1, 1, 1, 0,
+    )
+    assert controller.review("map-a", "source-a").approved

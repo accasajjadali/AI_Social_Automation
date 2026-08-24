@@ -26,7 +26,7 @@ def selections(*platforms):
         "youtube": {"social_account_id": "youtube-account", "title": "YouTube", "category_id": "22", "file_size_bytes": 12},
         "facebook": {"social_account_id": "facebook-account", "title": "Facebook", "caption": "Caption"},
         "instagram": {"social_account_id": "instagram-account", "caption": "Caption"},
-        "tiktok": {"connected_account_id": "tiktok-account", "caption": "Caption", "privacy_level": "friends", "allow_comments": True},
+        "tiktok": {"connected_account_id": "tiktok-account", "caption": "Caption", "privacy_level": "friends", "allow_comments": True, "user_confirmed": True, "music_usage_confirmed": True},
     }
     return {name: data[name] for name in platforms}
 

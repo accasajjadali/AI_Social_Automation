@@ -20,8 +20,8 @@ def tiktok_upload_video(context,job,payload):
   publication=boundary.publish(credentials,upload,transfer)
   if not isinstance(publication,dict) or not publication.get("publish_id"):raise ValueError("Malformed TikTok publication response")
   result=boundary.poll(credentials,publication["publish_id"])
-  if not isinstance(result,dict) or result.get("status") not in {"completed","success"}:raise RuntimeError("TikTok processing pending")
-  upload.tiktok_publish_id=publication["publish_id"];upload.tiktok_video_id=result.get("video_id");upload.tiktok_share_url=result.get("share_url");upload.status="completed";upload.progress=100;upload.completed_at=datetime.now(timezone.utc);services.tiktok_uploads.save(upload)
+  if not isinstance(result,dict) or str(result.get("status","")).upper() not in {"COMPLETED","SUCCESS","PUBLISH_COMPLETE","SEND_TO_USER_INBOX"}:raise RuntimeError("TikTok processing pending")
+  upload.tiktok_publish_id=publication["publish_id"];upload.tiktok_video_id=result.get("video_id") or next(iter(result.get("publicaly_available_post_id") or []),None);upload.tiktok_share_url=result.get("share_url");upload.status="completed";upload.progress=100;upload.completed_at=datetime.now(timezone.utc);services.tiktok_uploads.save(upload)
   return {"tiktok_upload_id":upload.id,"publish_id":upload.tiktok_publish_id,"status":"completed"}
  except Exception as error:
   upload.status="failed";upload.safe_error=_safe(error);services.tiktok_uploads.save(upload);raise

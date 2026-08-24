@@ -53,7 +53,7 @@ def test_v9_migration_adds_durable_review_schema(tmp_path):
     with engine.begin() as connection:
         connection.execute(text("CREATE TABLE application_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)"))
         for version in range(1, 9): connection.execute(text("INSERT INTO application_migrations VALUES (:v,CURRENT_TIMESTAMP)"), {"v": version})
-    assert apply_migrations(engine) == CURRENT_SCHEMA_VERSION == 10
+    assert apply_migrations(engine) == CURRENT_SCHEMA_VERSION == 11
     columns = {item["name"] for item in inspect(engine).get_columns("folder_video_reviews")}
     assert {"workspace_id", "mapping_id", "source_file_id", "source_fingerprint", "tags_json", "hashtags_json", "approved", "approved_at", "created_at", "updated_at"} <= columns
 

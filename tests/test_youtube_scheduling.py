@@ -223,7 +223,7 @@ def test_schedule_service_failure_returns_nonzero_cli_exit(monkeypatch, capsys, 
         workspaces=SimpleNamespace(resolve=lambda _value: scheduled_env.workspace),
         projects=SimpleNamespace(resolve=lambda _workspace_id, _value: scheduled_env.project),
         account_service=SimpleNamespace(get=lambda _user, _workspace, _account: scheduled_env.account),
-        youtube_upload_service=SimpleNamespace(schedule=lambda *args: (_ for _ in ()).throw(ValueError("Invalid IANA timezone: bad/timezone"))))
+        youtube_upload_service=SimpleNamespace(schedule=lambda *args, **kwargs: (_ for _ in ()).throw(ValueError("Invalid IANA timezone: bad/timezone"))))
     monkeypatch.setattr(cli.ServiceContainer, "build", lambda _settings: fake)
     monkeypatch.setattr(cli, "load_settings", lambda: object())
     result = cli.main(["youtube", "schedule", "--workspace", "w", "--project", "p", "--account", "a",

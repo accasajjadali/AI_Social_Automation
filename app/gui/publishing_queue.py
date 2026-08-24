@@ -41,7 +41,9 @@ class PublishingQueuePage(QWidget):
     def _render(self, state):
         self.list.clear()
         for item in state.queue_items:
-            self.list.addItem(f"{item.scheduled_publication_id} — {item.status}")
+            detail = item.external_publication_id or item.safe_error
+            suffix = f" — {detail}" if detail else ""
+            self.list.addItem(f"{item.scheduled_publication_id} — {item.status}{suffix}")
             self.list.item(self.list.count() - 1).setData(256, item.entry_id)
             self.list.item(self.list.count() - 1).setData(257, item)
         self.empty.setVisible(not state.queue_items)

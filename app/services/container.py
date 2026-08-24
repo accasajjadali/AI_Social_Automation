@@ -26,10 +26,12 @@ from app.services.facebook_uploads import FacebookUploadService
 from app.repositories.instagram_uploads import InstagramUploadRepository
 from app.services.instagram_uploads import InstagramUploadService
 from app.repositories.tiktok_uploads import TikTokUploadRepository
+from app.services.tiktok_uploads import TikTokUploadService
 from app.repositories.publish_projects import PublishProjectRepository
 from app.repositories.publish_project_items import PublishProjectItemRepository
 from app.services.publish_projects import PublishProjectService
 from app.platforms.tiktok import TikTokPublishingBoundary
+from app.platforms.meta import MetaGraphApiTransport
 from app.storage.audit import SqlAuditLog
 from app.storage.manifests import ManifestStore
 
@@ -61,6 +63,7 @@ class ServiceContainer:
     instagram_uploads: InstagramUploadRepository
     instagram_upload_service: InstagramUploadService
     tiktok_uploads: TikTokUploadRepository
+    tiktok_upload_service: TikTokUploadService
     tiktok_boundary: TikTokPublishingBoundary
     publish_projects: PublishProjectRepository
     publish_project_items: PublishProjectItemRepository
@@ -85,12 +88,14 @@ class ServiceContainer:
         facebook_uploads=FacebookUploadRepository(sessions)
         instagram_uploads=InstagramUploadRepository(sessions)
         tiktok_uploads=TikTokUploadRepository(sessions)
+        meta_transport=MetaGraphApiTransport()
         publish_projects=PublishProjectRepository(sessions);publish_project_items=PublishProjectItemRepository(sessions)
-        container=cls(settings, assets, ingestor, audit, users, workspaces, projects, social_accounts, accounts, account_service, auth, jobs, None, schedules, runs, None, store, youtube, uploads, None, facebook_uploads, None, instagram_uploads, None, tiktok_uploads, TikTokPublishingBoundary(), publish_projects, publish_project_items, None, sessions)
+        container=cls(settings, assets, ingestor, audit, users, workspaces, projects, social_accounts, accounts, account_service, auth, jobs, None, schedules, runs, None, store, youtube, uploads, None, facebook_uploads, None, instagram_uploads, None, tiktok_uploads, None, TikTokPublishingBoundary(), publish_projects, publish_project_items, None, sessions)
         container.queue=JobQueueService(jobs,container,settings.queue)
         container.schedule_service=ScheduleService(schedules,runs,container)
         container.youtube_upload_service=YouTubeUploadService(uploads,container)
-        container.facebook_upload_service=FacebookUploadService(facebook_uploads,container)
-        container.instagram_upload_service=InstagramUploadService(instagram_uploads,container)
+        container.facebook_upload_service=FacebookUploadService(facebook_uploads,container,meta_transport)
+        container.instagram_upload_service=InstagramUploadService(instagram_uploads,container,meta_transport)
+        container.tiktok_upload_service=TikTokUploadService(tiktok_uploads,container)
         container.publish_project_service=PublishProjectService(sessions,publish_projects,publish_project_items,uploads,facebook_uploads,instagram_uploads,tiktok_uploads,container.queue,jobs)
         return container

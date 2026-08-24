@@ -43,6 +43,14 @@ def test_valid_mp4_queues_private_upload(env):
     upload,job=service.queue(user,ws,account,video,"  Test  ","  desc  ",[" tag ","", "tag", "two"])
     assert upload.privacy_status=="private" and upload.title=="Test" and json.loads(upload.tags_json)==["tag","two"]
 
+def test_queue_persists_explicit_youtube_audience_setting(env):
+    service,repo,queue,user,ws,account,video,_=env
+    upload,_=service.queue(user,ws,account,video,"Test",made_for_kids=True)
+    assert upload.made_for_kids is True
+    with pytest.raises(ValueError,match="boolean"):
+        service.queue(user,ws,account,video,"Test",made_for_kids="false")
+
+
 @pytest.mark.parametrize("filename,content,error",[("missing.mp4",None,"not found"),("zero.mp4",b"","invalid"),("bad.txt",b"x","invalid")])
 def test_video_file_validation(env,filename,content,error):
     service,_,_,user,ws,account,_,root=env; path=root/filename
@@ -80,7 +88,7 @@ def test_queue_payload_identifiers_only(env):
 def test_upload_handler_registered(): assert "youtube_upload_video" in default_registry().names()
 
 @pytest.mark.parametrize("argv",[
- ["youtube","upload","--workspace","w","--account","a","--file","x.mp4","--title","T"],
+ ["youtube","upload","--workspace","w","--account","a","--file","x.mp4","--title","T","--made-for-kids"],
  ["youtube","upload-status","--workspace","w","id"], ["youtube","upload-list","--workspace","w"],
  ["youtube","upload-retry","--workspace","w","id"], ["youtube","upload-cancel","--workspace","w","id"],
 ])

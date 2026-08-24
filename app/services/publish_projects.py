@@ -56,6 +56,7 @@ class YouTubeSelection(_AccountSelection):
     description: str = ""
     tags: list[str] = Field(default_factory=list)
     privacy_status: str = "private"
+    made_for_kids: StrictBool = False
     local_thumbnail_path: str | None = None
     playlist_ids: list[str] = Field(default_factory=list)
     max_attempts: int = DEFAULT_MAX_ATTEMPTS
@@ -147,6 +148,8 @@ class TikTokSelection(BaseModel):
     allow_comments: StrictBool = False
     allow_duet: StrictBool = False
     allow_stitch: StrictBool = False
+    user_confirmed: StrictBool = False
+    music_usage_confirmed: StrictBool = False
 
     @model_validator(mode="after")
     def valid_tiktok_values(self) -> "TikTokSelection":
@@ -235,6 +238,7 @@ def build_youtube_upload_data(request: PublishProjectRequest, selection: YouTube
         "tags_json": json.dumps(selection.tags),
         "category_id": selection.category_id,
         "privacy_status": selection.privacy_status,
+        "made_for_kids": selection.made_for_kids,
         "file_size_bytes": selection.file_size_bytes,
         "max_attempts": selection.max_attempts,
         "upload_status": "queued",
@@ -267,6 +271,8 @@ def build_instagram_upload_data(request: PublishProjectRequest, selection: Insta
 
 
 def build_tiktok_upload_data(request: PublishProjectRequest, selection: TikTokSelection) -> dict[str, Any]:
+    if not selection.user_confirmed or not selection.music_usage_confirmed:
+        raise ValueError("TikTok upload and music-usage confirmation are required")
     return {
         "workspace_id": request.workspace_id,
         "project_id": request.project_id,
@@ -277,6 +283,8 @@ def build_tiktok_upload_data(request: PublishProjectRequest, selection: TikTokSe
         "allow_comments": selection.allow_comments,
         "allow_duet": selection.allow_duet,
         "allow_stitch": selection.allow_stitch,
+        "user_confirmed": selection.user_confirmed,
+        "music_usage_confirmed": selection.music_usage_confirmed,
         "status": "queued",
         "progress": 0,
         "attempts": 0,

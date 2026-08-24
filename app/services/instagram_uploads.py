@@ -2,7 +2,7 @@ from datetime import datetime,timezone
 from pathlib import Path
 from app.services.permissions import require_workspace
 class InstagramUploadService:
- def __init__(self,repo,services):self.repo,self.services=repo,services
+ def __init__(self,repo,services,transport=None):self.repo,self.services,self.transport=repo,services,transport
  def _payload(self,x):return {"workspace_id":x.workspace_id,"social_account_id":x.social_account_id,"instagram_upload_id":x.id}
  def queue(self,user,ws,account,path,caption,project=None,enqueue=True):
   require_workspace(self.services.workspaces,user,ws,"manager")
@@ -14,13 +14,17 @@ class InstagramUploadService:
   x=self.repo.create(workspace_id=ws.id,project_id=project.id if project else None,social_account_id=account.id,local_video_path=str(p),caption=caption,max_attempts=self.services.settings.youtube_upload_max_attempts,upload_status="queued")
   if not enqueue:return x,None
   j=self.services.queue.enqueue(user,ws,"instagram_upload_video",self._payload(x),project);x.job_id=j.id;self.repo.save(x);return x,j
- def _graph(self,account,x,token):raise RuntimeError("Instagram Graph client is not configured")
+ def _graph(self,account,x,token):
+  if self.transport is None:raise RuntimeError("Instagram Graph client is not configured")
+  destination=getattr(account,"account_identifier",None)
+  if not destination:raise ValueError("Instagram Professional account identifier is unavailable")
+  return self.transport.publish_instagram_reel(destination,Path(x.local_video_path),x.caption,token)
  def perform(self,id):
   x=self.repo.get_any(id)
   if not x:raise ValueError("upload record was not found")
   a=self.services.accounts.get(x.workspace_id,x.social_account_id)
   if not a or a.platform!="instagram" or a.status!="connected":raise ValueError("Connected Instagram Business account is required")
-  token=self.services.credential_store.load(a.id).get("access_token")
+  credentials=self.services.credential_store.load(a.id);token=credentials.get("access_token") if isinstance(credentials,dict) else None
   if not token:raise ValueError("Instagram credentials are unavailable")
   x.upload_status="uploading";x.attempt_count+=1;self.repo.save(x)
   try:r=self._graph(a,x,token)

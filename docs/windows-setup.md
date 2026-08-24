@@ -55,8 +55,10 @@ credential material in support requests.
 ## Operational limitations
 
 - No Windows installer or updater exists.
-- No OAuth/browser flow starts from the desktop.
-- No real platform publishing is supported from the desktop.
+- OAuth/browser flows start only after an explicit Accounts-screen connect action.
+- Real platform transports remain guarded by exact-account credentials, platform
+  approvals, local review, and explicit publishing confirmations. See
+  `social-platform-setup.md`.
 - Automated tests use temporary data, fakes, and mocked clients; they do not
   upload or publish.
 - Release state, remote-publishing activation, credential, and incident rules

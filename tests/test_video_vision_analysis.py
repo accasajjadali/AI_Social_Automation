@@ -88,7 +88,7 @@ class _Engine:
         self.calls.append((feature, prompt, kwargs))
         if feature == "video_vision_observation":
             assert "Do not return JSON or metadata" in prompt
-            assert kwargs["images"] == ("frame-0", "frame-1", "frame-2")
+            assert kwargs["images"] == ("frame-0",)
             return SimpleNamespace(text="Hands assemble a lion from leaves.")
         assert feature == "video_vision_metadata"
         assert "Hands assemble a lion from leaves." in prompt
@@ -117,6 +117,25 @@ def test_vision_analysis_returns_reviewable_metadata_without_mutating_source():
     assert [call[0] for call in engine.calls] == [
         "video_vision_observation", "video_vision_metadata"
     ]
+
+
+def test_vision_analysis_tries_sampled_frames_sequentially_after_blank_frame_errors():
+    class FailedFramesEngine:
+        def __init__(self):
+            self.images = []
+
+        def generate(self, feature, _prompt, **kwargs):
+            assert feature == "video_vision_observation"
+            self.images.append(kwargs["images"])
+            raise AiProviderUnavailableError("Local Ollama returned no observation.")
+
+    engine = FailedFramesEngine()
+    with pytest.raises(VideoVisionAnalysisError, match="no observation"):
+        VideoVisionAnalysisService(engine, _Sampler()).analyze(
+            "video.mp4", channel_context="Nature Reveal YouTube"
+        )
+
+    assert engine.images == [("frame-0",), ("frame-1",), ("frame-2",)]
 
 
 def test_vision_analysis_preserves_bounded_safe_provider_error():

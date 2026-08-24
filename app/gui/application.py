@@ -12,3 +12,12 @@ def run(*, workspace_id: str | None = None) -> int:
     except Exception as error:
         raise SystemExit(f"Application cannot start: {error}") from None
     application=create_application(); window=MainWindow(container=runtime.application); window.show(); return application.exec()
+
+
+def main() -> int:
+    """Launch the desktop application from the module entry point."""
+    return run()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

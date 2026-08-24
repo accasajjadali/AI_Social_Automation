@@ -69,7 +69,9 @@ class _Sampler:
 
 def test_vision_analysis_preserves_safe_frame_sampling_error():
     class FailedSampler:
-        def sample(self, *_args, **_kwargs):
+        def sample(self, source_path, count):
+            assert source_path == "video.mp4"
+            assert count == 3
             raise VideoFrameSamplingError("A representative video frame could not be extracted.")
 
     with pytest.raises(VideoVisionAnalysisError, match="representative video frame"):

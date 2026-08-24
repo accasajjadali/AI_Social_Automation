@@ -189,7 +189,7 @@ class VideoVisionAnalysisService:
         except Exception:
             return ""
 
-    def analyze(self, source_path, *, channel_context: str, count: int = 1) -> VideoVisionDraft:
+    def analyze(self, source_path, *, channel_context: str, count: int = 3) -> VideoVisionDraft:
         if not isinstance(channel_context, str) or not channel_context.strip():
             raise VideoVisionAnalysisError("Channel context is required for visual analysis.")
         try:

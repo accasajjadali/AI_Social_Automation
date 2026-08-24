@@ -18,7 +18,7 @@ from app.application.ai_engine import (
 
 @dataclass(frozen=True)
 class OllamaAiProvider:
-    model: str = "moondream:latest"
+    model: str = "qwen2.5vl:3b"
     text_model: str = "qwen2.5:1.5b"
     base_url: str = "http://127.0.0.1:11434"
     timeout_seconds: float = 600.0

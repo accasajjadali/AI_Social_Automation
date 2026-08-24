@@ -56,6 +56,7 @@ class YouTubeSelection(_AccountSelection):
     description: str = ""
     tags: list[str] = Field(default_factory=list)
     privacy_status: str = "private"
+    made_for_kids: StrictBool = False
     local_thumbnail_path: str | None = None
     playlist_ids: list[str] = Field(default_factory=list)
     max_attempts: int = DEFAULT_MAX_ATTEMPTS
@@ -237,6 +238,7 @@ def build_youtube_upload_data(request: PublishProjectRequest, selection: YouTube
         "tags_json": json.dumps(selection.tags),
         "category_id": selection.category_id,
         "privacy_status": selection.privacy_status,
+        "made_for_kids": selection.made_for_kids,
         "file_size_bytes": selection.file_size_bytes,
         "max_attempts": selection.max_attempts,
         "upload_status": "queued",

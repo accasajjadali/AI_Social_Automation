@@ -16,6 +16,7 @@ class PublishingQueueItemState:
     can_publish: bool = False
     can_retry: bool = False
     can_cancel: bool = False
+    external_publication_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -171,6 +172,7 @@ class PublishingIntegrationController:
             self.orchestrator.can_dispatch(entry),
             status is PublishingQueueStatus.FAILED and retryable and not self._disposed,
             status in {PublishingQueueStatus.QUEUED, PublishingQueueStatus.WAITING_FOR_SCHEDULE} and not self._disposed,
+            getattr(entry, "external_publication_id", None) or "",
         )
 
     def _failure(self, context, error):

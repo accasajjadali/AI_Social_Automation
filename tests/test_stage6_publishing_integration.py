@@ -42,6 +42,17 @@ def test_composed_controller_enqueues_refreshes_and_exposes_safe_action_state(tm
     assert "credential" not in repr(state).lower()
 
 
+def test_refresh_exposes_only_safe_external_publication_result(tmp_path):
+    queue, _orchestrator, controller = make_controller(tmp_path)
+    entry = queue.enqueue("workspace", "schedule", "entry")
+    entry = queue.transition(entry, "processing")
+    queue.transition(entry, "published", generation=1, external_publication_id="video_123")
+    item = controller.refresh().queue_items[0]
+    assert item.status == "published"
+    assert item.external_publication_id == "video_123"
+    assert not item.safe_error
+
+
 def test_cancel_prevents_dispatch_and_refreshes_action_state(tmp_path):
     queue, orchestrator, controller = make_controller(tmp_path)
     controller.enqueue("schedule", "entry")

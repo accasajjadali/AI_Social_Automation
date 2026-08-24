@@ -67,6 +67,17 @@ class _Sampler:
         return tuple(SimpleNamespace(jpeg_base64=f"frame-{index}") for index in range(3))
 
 
+def test_vision_analysis_preserves_safe_frame_sampling_error():
+    class FailedSampler:
+        def sample(self, *_args, **_kwargs):
+            raise VideoFrameSamplingError("A representative video frame could not be extracted.")
+
+    with pytest.raises(VideoVisionAnalysisError, match="representative video frame"):
+        VideoVisionAnalysisService(_Engine(), FailedSampler()).analyze(
+            "video.mp4", channel_context="youtube channel nature-art-youtube"
+        )
+
+
 class _Engine:
     def __init__(self):
         self.calls = []

@@ -48,10 +48,11 @@ def test_description_is_preserved():
 
 
 def test_youtube_contract_and_mapping_use_repository_field_names():
-    selection = YouTubeSelection(social_account_id=" account ", title=" A title ", category_id=" 22 ", file_size_bytes=12, description=" desc ", tags=[" one ", "one", ""], playlist_ids=[" p ", "p"])
+    selection = YouTubeSelection(social_account_id=" account ", title=" A title ", category_id=" 22 ", file_size_bytes=12, description=" desc ", tags=[" one ", "one", ""], playlist_ids=[" p ", "p"], made_for_kids=True)
     data = build_youtube_upload_data(request({"youtube": selection.model_dump()}), selection)
-    assert set(data) == {"workspace_id", "project_id", "social_account_id", "local_video_path", "local_thumbnail_path", "thumbnail_status", "playlist_ids_json", "playlist_results_json", "title", "description", "tags_json", "category_id", "privacy_status", "file_size_bytes", "max_attempts", "upload_status"}
+    assert set(data) == {"workspace_id", "project_id", "social_account_id", "local_video_path", "local_thumbnail_path", "thumbnail_status", "playlist_ids_json", "playlist_results_json", "title", "description", "tags_json", "category_id", "privacy_status", "made_for_kids", "file_size_bytes", "max_attempts", "upload_status"}
     assert data["tags_json"] == '["one"]' and data["playlist_ids_json"] == '["p"]'
+    assert data["made_for_kids"] is True
 
 
 @pytest.mark.parametrize("values", [{"title": "x" * 101}, {"privacy_status": "friends"}])
@@ -60,6 +61,11 @@ def test_youtube_rejects_invalid_title_or_privacy(values):
     base.update(values)
     with pytest.raises(ValidationError):
         YouTubeSelection(**base)
+
+
+def test_youtube_rejects_non_boolean_audience_setting():
+    with pytest.raises(ValidationError):
+        YouTubeSelection(social_account_id="a", title="x", category_id="22", file_size_bytes=1, made_for_kids="false")
 
 
 def test_facebook_contract_and_mapping_use_repository_field_names():

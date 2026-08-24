@@ -46,6 +46,7 @@ class YouTubePublishConfiguration:
     title: str
     description: str = ""
     privacy: str = "private"
+    made_for_kids: bool = False
     format_preference: YouTubeFormatPreference = YouTubeFormatPreference.AUTO
     active_content_id_claim: bool = False
 
@@ -54,6 +55,7 @@ class YouTubePublishConfiguration:
         if not isinstance(self.title, str) or not self.title.strip() or len(self.title.strip()) > 100: raise ValueError("YouTube title must be 1 to 100 characters.")
         if not isinstance(self.description, str): raise ValueError("YouTube description must be text.")
         if self.privacy not in {"private", "unlisted", "public"}: raise ValueError("YouTube privacy must be private, unlisted, or public.")
+        if not isinstance(self.made_for_kids, bool): raise ValueError("YouTube audience setting must be boolean.")
         object.__setattr__(self, "format_preference", YouTubeFormatPreference(self.format_preference))
         if not isinstance(self.active_content_id_claim, bool): raise ValueError("Content ID claim state must be boolean.")
 
@@ -67,8 +69,11 @@ class YouTubeTransportRequest:
     idempotency_key: str
     content_format: str = "unverified"
     publish_at: datetime | None = None
+    made_for_kids: bool = False
 
     def __post_init__(self):
+        if not isinstance(self.made_for_kids, bool):
+            raise ValueError("YouTube audience setting must be boolean.")
         if self.publish_at is not None and (
             not isinstance(self.publish_at, datetime)
             or self.publish_at.tzinfo is None
@@ -148,7 +153,7 @@ class GoogleApiYouTubeTransport:
         if request.privacy != "private": raise YouTubeAdapterError("youtube_privacy", "Controlled YouTube pilots require private visibility.")
         try:
             media = self._media_upload_factory(str(request.media_path), resumable=True)
-            status = {"privacyStatus": "private", "selfDeclaredMadeForKids": False}
+            status = {"privacyStatus": "private", "selfDeclaredMadeForKids": request.made_for_kids}
             if request.publish_at is not None:
                 status["publishAt"] = (
                     request.publish_at.astimezone(timezone.utc)
@@ -310,6 +315,7 @@ class YouTubePublishingAdapter:
                 config.privacy,
                 request.attempt.attempt_id,
                 content_format,
+                made_for_kids=config.made_for_kids,
             ), credential)
             while True:
                 event = session.next_chunk()

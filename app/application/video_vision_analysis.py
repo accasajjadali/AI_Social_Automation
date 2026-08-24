@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import re
 
 from app.application.ai_engine import AiProviderUnavailableError
+from app.application.video_frame_sampling import VideoFrameSamplingError
 
 
 class VideoVisionAnalysisError(ValueError):
@@ -191,7 +192,10 @@ class VideoVisionAnalysisService:
     def analyze(self, source_path, *, channel_context: str, count: int = 1) -> VideoVisionDraft:
         if not isinstance(channel_context, str) or not channel_context.strip():
             raise VideoVisionAnalysisError("Channel context is required for visual analysis.")
-        frames = self._sampler.sample(source_path, count=count)
+        try:
+            frames = self._sampler.sample(source_path, count=count)
+        except VideoFrameSamplingError as error:
+            raise VideoVisionAnalysisError(str(error)) from error
         observation_prompt = (
             "Describe only what is visibly present in this representative middle frame "
             "from one nature-art social video. Use one compact factual paragraph. Do not "

@@ -155,7 +155,7 @@ def apply_migrations(engine):
                     CONSTRAINT uq_approved_review_render_identity UNIQUE (workspace_id,mapping_id,source_file_id,id)
                 )"""))
                 connection.execute(text("CREATE INDEX IF NOT EXISTS ix_approved_review_renders_scope ON approved_review_renders (workspace_id,mapping_id,source_file_id,source_fingerprint,status)"))
-            if item == 11:
+            if item == 11 and inspect(connection).has_table("youtube_uploads"):
                 columns = {column["name"] for column in inspect(connection).get_columns("youtube_uploads")}
                 if "made_for_kids" not in columns:
                     connection.execute(text("ALTER TABLE youtube_uploads ADD COLUMN made_for_kids BOOLEAN NOT NULL DEFAULT 0"))

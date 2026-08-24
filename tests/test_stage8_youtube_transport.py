@@ -24,12 +24,20 @@ def test_google_transport_builds_private_resumable_request_with_fake_client(tmp_
     video = tmp_path / "video.mp4"; video.write_bytes(b"video")
     service = Service(); seen = []
     transport = GoogleApiYouTubeTransport(service_factory=lambda credential: service, media_upload_factory=lambda path, resumable: seen.append((path, resumable)) or object())
-    request = YouTubeTransportRequest(video, "Title", "Description", "private", "attempt")
+    request = YouTubeTransportRequest(video, "Title", "Description", "private", "attempt", made_for_kids=True)
     assert transport.channel_id(CredentialMaterial("opaque")) == "channel"
     session = transport.begin_resumable(request, CredentialMaterial("opaque"))
     assert session.next_chunk().completed_percent == 50
     assert session.next_chunk() == YouTubeCompletion("video_123", "private")
     assert seen == [(str(video), True)] and service.body["body"]["status"]["privacyStatus"] == "private"
+    assert service.body["body"]["status"]["selfDeclaredMadeForKids"] is True
+
+
+def test_youtube_transport_rejects_non_boolean_audience_setting(tmp_path):
+    video = tmp_path / "video.mp4"; video.write_bytes(b"video")
+    try: YouTubeTransportRequest(video, "Title", "", "private", "attempt", made_for_kids="false")
+    except ValueError as error: assert "audience" in str(error).lower()
+    else: raise AssertionError("non-boolean audience setting was accepted")
 
 
 def test_google_transport_rejects_nonprivate_without_client_call(tmp_path):

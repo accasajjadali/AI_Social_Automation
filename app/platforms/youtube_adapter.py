@@ -46,9 +46,9 @@ class YouTubePublishConfiguration:
     title: str
     description: str = ""
     privacy: str = "private"
-    made_for_kids: bool = False
     format_preference: YouTubeFormatPreference = YouTubeFormatPreference.AUTO
     active_content_id_claim: bool = False
+    made_for_kids: bool = False
 
     def __post_init__(self):
         if not isinstance(self.channel_id, str) or not self.channel_id.strip(): raise ValueError("YouTube channel identity is required.")

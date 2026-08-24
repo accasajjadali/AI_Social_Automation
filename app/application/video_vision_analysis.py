@@ -221,15 +221,26 @@ class VideoVisionAnalysisService:
             "<visual_observation>\n{observation}\n</visual_observation>"
         )
         try:
-            observation_response = self._engine.generate(
-                "video_vision_observation",
-                observation_prompt,
-                images=tuple(frame.jpeg_base64 for frame in frames),
-                temperature=0.0,
-                max_tokens=180,
-            )
-            observation = observation_response.text.strip()
+            observation = ""
+            observation_error = None
+            for frame in frames:
+                try:
+                    observation_response = self._engine.generate(
+                        "video_vision_observation",
+                        observation_prompt,
+                        images=(frame.jpeg_base64,),
+                        temperature=0.0,
+                        max_tokens=180,
+                    )
+                except AiProviderUnavailableError as error:
+                    observation_error = error
+                    continue
+                observation = observation_response.text.strip()
+                if observation:
+                    break
             if not observation:
+                if observation_error is not None:
+                    raise observation_error
                 raise VideoVisionAnalysisError(
                     "Local visual analysis returned no observation. Retry the selected video."
                 )

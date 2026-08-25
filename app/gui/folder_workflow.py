@@ -37,6 +37,7 @@ class FolderWorkflowPage(QWidget):
         layout.addWidget(self.mapping); layout.addWidget(self.schedule_message); layout.addLayout(controls); layout.addLayout(batch_controls); layout.addLayout(automation_controls); layout.addWidget(self.table); layout.addLayout(review_form); layout.addWidget(self.render_status); layout.addWidget(self.scheduled_status); layout.addWidget(self.pilot_status); layout.addWidget(self.automatic_status); layout.addWidget(self.message)
         self.mapping.currentIndexChanged.connect(self.refresh); self.table.itemSelectionChanged.connect(self.load_review); self.scan_button.clicked.connect(lambda: self._run(lambda: self.controller.scan(self._mapping_id()))); self.analyze_button.clicked.connect(self.analyze); self.analyze_all_button.clicked.connect(self.analyze_all); self.approve_button.clicked.connect(self.approve); self.approve_batch_button.clicked.connect(self.approve_reviewed_batch); self.render_button.clicked.connect(self.render); self.schedule_button.clicked.connect(self.schedule_rendered); self.pilot_button.clicked.connect(self.prepare_pilot); self.upload_pilot_button.clicked.connect(self.upload_private_pilot); self.enable_auto_button.clicked.connect(self.enable_scheduled_private_uploads); self.enable_public_button.clicked.connect(self.enable_scheduled_public_publishing); self.disable_auto_button.clicked.connect(self.disable_scheduled_private_uploads); self.start_button.clicked.connect(self.start); self.pause_button.clicked.connect(lambda: self._run(lambda: self.controller.pause(self._mapping_id()))); self.resume_button.clicked.connect(lambda: self._run(lambda: self.controller.resume(self._mapping_id()))); self.refresh_button.clicked.connect(self.reload_mappings)
         self._scheduled_timer = QTimer(self); self._scheduled_timer.setInterval(30000); self._scheduled_timer.timeout.connect(self.tick_scheduled_private_uploads); self._scheduled_timer.start(); self.reload_mappings()
+        QTimer.singleShot(1000, self.tick_scheduled_private_uploads)
     def _mapping_id(self): return self.mapping.currentData()
     def reload_mappings(self):
         current=self._mapping_id(); self.mapping.blockSignals(True); self.mapping.clear()
@@ -97,7 +98,12 @@ class FolderWorkflowPage(QWidget):
         self.automatic_status.setText(
             "Scheduled YouTube publishing: unavailable"
             if automatic is None
-            else f"Scheduled private uploads: {automatic.message}"
+            else (
+                "Full folder automation: ON — new videos are analyzed, rendered, assigned a slot, "
+                "scheduled PUBLIC on YouTube, then moved to Scheduled Already."
+                if public_enabled
+                else f"Scheduled private uploads: {automatic.message}"
+            )
         )
         self.enable_auto_button.setEnabled(
             bool(pilot and pilot.upload_status == "completed")
@@ -316,7 +322,13 @@ class FolderWorkflowPage(QWidget):
         if self._active or self._scheduled_dispatch_active or not status or not status.enabled:
             return
         self._scheduled_dispatch_active = True
-        worker = _Worker(self.controller.tick_scheduled_private_uploads)
+        mapping_id = self._mapping_id()
+        action = (
+            lambda: self.controller.tick_folder_autopilot(mapping_id)
+            if getattr(status, "public_enabled", False)
+            else self.controller.tick_scheduled_private_uploads()
+        )
+        worker = _Worker(action)
         worker.signals.done.connect(self._scheduled_tick_done)
         self._scheduled_worker = worker
         QThreadPool.globalInstance().start(worker)

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
+import shutil
 from uuid import uuid4
 
 from app.application.folder_routing import AutomationRunState, FolderAutomationRun, MappingFileState
@@ -46,6 +48,14 @@ class FolderBatchResult:
     rendered: int = 0
     scheduled: int = 0
     failed: int = 0
+
+
+@dataclass(frozen=True)
+class FolderAutopilotEvent:
+    mapping_id: str
+    source_file_id: str | None
+    state: str
+    message: str
 
 
 class FolderWorkflowController:
@@ -360,6 +370,121 @@ class FolderWorkflowController:
             raise FolderWorkflowError(
                 "Scheduled private YouTube processing did not complete safely."
             ) from error
+
+    def tick_folder_autopilot(self, mapping_id: str):
+        """Prepare one unscheduled source, dispatch scheduled uploads, then archive confirmations.
+
+        A persisted scheduled-public opt-in is the durable user approval for this
+        zero-touch path.  Failed local work remains in the source folder and is
+        retried at most three times automatically.
+        """
+        mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
+        automatic = self.scheduled_private_upload_status(mapping_id)
+        if mapping is None or not mapping.enabled or not automatic or not automatic.public_enabled:
+            return ()
+
+        events = []
+        try:
+            self.scan(mapping_id)
+        except Exception:
+            return (FolderAutopilotEvent(mapping_id, None, "failed", "Automatic folder scan did not complete; no source file was moved."),)
+
+        mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
+        settings = dict(mapping.configuration.get("folder_autopilot", {}))
+        failures = dict(settings.get("failures", {}))
+        candidate = None
+        for source in self._routing.list_source_files(self._workspace_id, mapping_id):
+            if source.state not in {MappingFileState.DISCOVERED, MappingFileState.QUEUED}:
+                continue
+            if self.rendered_schedule_status(mapping_id, source.id) is not None:
+                continue
+            if int(failures.get(source.id, 0)) >= 3:
+                continue
+            candidate = source
+            break
+
+        if candidate is not None:
+            try:
+                review = self.review(mapping_id, candidate.id)
+                if review is None:
+                    review = self.analyze(mapping_id, candidate.id)
+                if not review.approved:
+                    self._reviews.approve(
+                        self._workspace_id, mapping_id, candidate.id, review.draft
+                    )
+                if self._approved_renderer.current_completed(
+                    self._workspace_id, mapping_id, candidate.id
+                ) is None:
+                    self.render_approved(mapping_id, candidate.id)
+                if self.rendered_schedule_status(mapping_id, candidate.id) is None:
+                    self.schedule_rendered(mapping_id, candidate.id)
+                failures.pop(candidate.id, None)
+                events.append(FolderAutopilotEvent(
+                    mapping_id, candidate.id, "prepared",
+                    "Automatic workflow analyzed, approved, rendered, and assigned the next free posting slot.",
+                ))
+            except Exception:
+                failures[candidate.id] = int(failures.get(candidate.id, 0)) + 1
+                events.append(FolderAutopilotEvent(
+                    mapping_id, candidate.id, "failed",
+                    "Automatic preparation did not complete. The source remains in the input folder.",
+                ))
+            self._save_autopilot_failures(mapping_id, failures)
+
+        events.extend(self.tick_scheduled_private_uploads())
+        events.extend(self._archive_confirmed_sources(mapping_id))
+        return tuple(events)
+
+    def _save_autopilot_failures(self, mapping_id: str, failures):
+        mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
+        configuration = dict(mapping.configuration)
+        settings = dict(configuration.get("folder_autopilot", {}))
+        settings.update({
+            "enabled": True,
+            "user_confirmed": True,
+            "archive_folder": "Scheduled Already",
+            "failures": failures,
+        })
+        configuration["folder_autopilot"] = settings
+        self._routing.update_mapping_configuration(
+            self._workspace_id, mapping_id, configuration
+        )
+
+    def _archive_confirmed_sources(self, mapping_id: str):
+        mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
+        folder = self._routing.get_folder(self._workspace_id, mapping.source_folder_id)
+        root = Path(folder.canonical_path).resolve()
+        archive = root / "Scheduled Already"
+        events = []
+        for source in self._routing.list_source_files(self._workspace_id, mapping_id):
+            if source.state is not MappingFileState.PUBLISHED or not source.remote_post_id:
+                continue
+            current = Path(source.source_path)
+            try:
+                if current.parent.resolve() != root or not current.is_file():
+                    continue
+                archive.mkdir(parents=True, exist_ok=True)
+                target = archive / current.name
+                if target.exists():
+                    target = archive / f"{current.stem}-{source.id[:8]}{current.suffix}"
+                shutil.move(str(current), str(target))
+                try:
+                    self._routing.relocate_source_file(
+                        self._workspace_id, source.id, str(target)
+                    )
+                except Exception:
+                    shutil.move(str(target), str(current))
+                    raise
+                events.append(FolderAutopilotEvent(
+                    mapping_id, source.id, "archived",
+                    f"YouTube scheduling confirmed; source moved to {archive}.",
+                ))
+            except Exception:
+                events.append(FolderAutopilotEvent(
+                    mapping_id, source.id, "failed",
+                    "YouTube scheduling is confirmed, but the source could not be moved to Scheduled Already.",
+                ))
+        return tuple(events)
 
     @staticmethod
     def _review(stored):

@@ -1,4 +1,5 @@
 from uuid import uuid4
+from types import SimpleNamespace
 
 from app.application.folder_routing import FolderAccountMapping, MappingSourceFile, SourceFolder
 from app.application.folder_workflow import FolderWorkflowController, FolderWorkflowError
@@ -193,3 +194,59 @@ def test_one_batch_confirmation_approves_renders_and_schedules_reviewed_sources(
         1, 1, 1, 0,
     )
     assert controller.review("map-a", "source-a").approved
+
+
+def test_public_autopilot_prepares_one_unscheduled_video_without_per_video_clicks(tmp_path):
+    controller, _repo, _scanner = _controller(tmp_path, vision=_Vision())
+
+    class Renderer:
+        def __init__(self): self.completed = set()
+        def current_completed(self, _workspace, _mapping, source_id):
+            return object() if source_id in self.completed else None
+        def render(self, _workspace, _mapping, source_id, *, progress=None):
+            self.completed.add(source_id)
+            return object()
+
+    class Scheduler:
+        def __init__(self): self.scheduled = set()
+        def status(self, _mapping, source_id):
+            return object() if source_id in self.scheduled else None
+        def schedule(self, _mapping, source_id):
+            self.scheduled.add(source_id)
+            return object()
+
+    controller._approved_renderer = Renderer()
+    controller._render_scheduler = Scheduler()
+    controller._scheduled_private_uploads = SimpleNamespace(
+        status=lambda _mapping: SimpleNamespace(enabled=True, public_enabled=True),
+        tick=lambda: (),
+    )
+
+    events = controller.tick_folder_autopilot("map-a")
+
+    assert events[-1].state == "prepared"
+    assert controller.review("map-a", "source-a").approved
+    assert "source-a" in controller._approved_renderer.completed
+    assert "source-a" in controller._render_scheduler.scheduled
+
+
+def test_confirmed_youtube_source_is_moved_without_deletion_or_overwrite(tmp_path):
+    controller, repo, _scanner = _controller(tmp_path, vision=_Vision())
+    source_root = tmp_path / "map-a"
+    source_root.mkdir(exist_ok=True)
+    original = source_root / "a.mp4"
+    original.write_bytes(b"original video")
+    repo.relocate_source_file("workspace", "source-a", str(original))
+    for state in ("queued", "processing", "rendered", "scheduled"):
+        repo.transition_source_file("workspace", "source-a", state)
+    repo.transition_source_file(
+        "workspace", "source-a", "published", remote_post_id="youtube-id"
+    )
+
+    events = controller._archive_confirmed_sources("map-a")
+
+    archived = source_root / "Scheduled Already" / "a.mp4"
+    assert events[-1].state == "archived"
+    assert archived.read_bytes() == b"original video"
+    assert not original.exists()
+    assert repo.list_source_files("workspace", "map-a")[0].source_path == str(archived)

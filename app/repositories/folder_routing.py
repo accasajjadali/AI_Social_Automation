@@ -213,6 +213,25 @@ class FolderRoutingRepository:
             session.flush()
             return self._file(record)
 
+    def relocate_source_file(
+        self, workspace_id: str, source_file_id: str, source_path: str
+    ) -> MappingSourceFile:
+        """Persist a verified filesystem move without changing source identity."""
+        candidate = MappingSourceFile(
+            source_file_id, workspace_id, "placeholder", "placeholder", source_path
+        ).source_path
+        with self.sessions.begin() as session:
+            record = session.scalar(select(FolderSourceFileRecord).where(
+                FolderSourceFileRecord.workspace_id == workspace_id,
+                FolderSourceFileRecord.id == source_file_id,
+            ))
+            if record is None:
+                raise KeyError(source_file_id)
+            record.source_path = candidate
+            record.updated_at = datetime.now(timezone.utc)
+            session.flush()
+            return self._file(record)
+
     def create_run(self, item: FolderAutomationRun) -> FolderAutomationRun:
         with self.sessions.begin() as session:
             mapping = self._mapping_record(session, item.workspace_id, item.mapping_id)

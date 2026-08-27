@@ -39,6 +39,9 @@ class FolderWorkflowPage(QWidget):
         self._scheduled_timer = QTimer(self); self._scheduled_timer.setInterval(30000); self._scheduled_timer.timeout.connect(self.tick_scheduled_private_uploads); self._scheduled_timer.start(); self.reload_mappings()
         QTimer.singleShot(1000, self.tick_scheduled_private_uploads)
     def _mapping_id(self): return self.mapping.currentData()
+    def _is_tiktok(self):
+        mapping_id = self._mapping_id()
+        return any(item.id == mapping_id and item.platform.value == "tiktok" for item in self.controller.mappings())
     def reload_mappings(self):
         current=self._mapping_id(); self.mapping.blockSignals(True); self.mapping.clear()
         for item in self.controller.mappings(): self.mapping.addItem(f"{item.platform.value}: {item.destination_identity}", item.id)
@@ -95,23 +98,36 @@ class FolderWorkflowPage(QWidget):
         automatic = automatic_status(self._mapping_id()) if callable(automatic_status) else None
         automatic_enabled = bool(automatic and automatic.enabled)
         public_enabled = bool(automatic and getattr(automatic, "public_enabled", False))
-        self.automatic_status.setText(
-            "Scheduled YouTube publishing: unavailable"
-            if automatic is None
-            else (
-                "Full folder automation: ON — new videos are analyzed, rendered, assigned a slot, "
-                "scheduled PUBLIC on YouTube, then moved to Scheduled Already."
-                if public_enabled
-                else f"Scheduled private uploads: {automatic.message}"
+        if self._is_tiktok():
+            self.pilot_button.setEnabled(False)
+            self.upload_pilot_button.setEnabled(False)
+            self.enable_auto_button.setEnabled(False)
+            self.pilot_status.setText("TikTok uses the verified cloud scheduler; no private pilot is required.")
+            self.enable_public_button.setText("Enable TikTok Cloud Automation")
+            self.automatic_status.setText(
+                automatic.message if automatic is not None
+                else "TikTok cloud scheduling is unavailable."
             )
-        )
+        else:
+            self.enable_public_button.setText("Enable Scheduled Public Publishing")
+            self.automatic_status.setText(
+                "Scheduled YouTube publishing: unavailable"
+                if automatic is None
+                else (
+                    "Full folder automation: ON — new videos are analyzed, rendered, assigned a slot, "
+                    "scheduled PUBLIC on YouTube, then moved to Scheduled Already."
+                    if public_enabled
+                    else f"Scheduled private uploads: {automatic.message}"
+                )
+            )
         self.enable_auto_button.setEnabled(
             bool(pilot and pilot.upload_status == "completed")
             and not automatic_enabled
             and not self._active
         )
         self.enable_public_button.setEnabled(
-            bool(pilot and pilot.upload_status == "completed")
+            bool(source_id)
+            and (self._is_tiktok() or bool(pilot and pilot.upload_status == "completed"))
             and not public_enabled
             and not self._active
         )
@@ -274,12 +290,19 @@ class FolderWorkflowPage(QWidget):
         if source_id is None:
             self.message.setText("Select the verified private pilot video first.")
             return
+        is_tiktok = self._is_tiktok()
         answer = QMessageBox.question(
             self,
-            "Enable scheduled PUBLIC publishing?",
-            "Future approved and scheduled videos for this exact mapping will upload as PRIVATE in advance. "
-            "YouTube will then make them PUBLIC automatically at their assigned posting times. "
-            "The existing pilot video will remain private.",
+            "Enable TikTok cloud automation?" if is_tiktok else "Enable scheduled PUBLIC publishing?",
+            (
+                "New videos for this exact TikTok mapping will be analyzed, assigned AI-generated "
+                "captions and hashtags, rendered, uploaded privately to R2, and published PUBLICLY "
+                "at their assigned times even while this PC is off."
+                if is_tiktok else
+                "Future approved and scheduled videos for this exact mapping will upload as PRIVATE in advance. "
+                "YouTube will then make them PUBLIC automatically at their assigned posting times. "
+                "The existing pilot video will remain private."
+            ),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -307,7 +330,8 @@ class FolderWorkflowPage(QWidget):
         self.message.setText(
             error
             or (
-                "Scheduled public publishing enabled for this exact mapping."
+                ("TikTok cloud automation enabled for this exact mapping." if self._is_tiktok()
+                 else "Scheduled public publishing enabled for this exact mapping.")
                 if getattr(result, "public_enabled", False)
                 else "Scheduled private uploads enabled for this exact mapping."
                 if result.enabled

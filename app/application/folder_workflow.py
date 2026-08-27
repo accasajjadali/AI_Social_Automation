@@ -61,7 +61,7 @@ class FolderAutopilotEvent:
 class FolderWorkflowController:
     """One mapping at a time; repeated starts reuse one local active run."""
 
-    def __init__(self, routing, scanner, workspace_id: str, processor=None, slot_planner=None, vision_analysis=None, reviews=None, approved_renderer=None, render_scheduler=None, youtube_pilot=None, private_pilot_upload=None, scheduled_private_uploads=None):
+    def __init__(self, routing, scanner, workspace_id: str, processor=None, slot_planner=None, vision_analysis=None, reviews=None, approved_renderer=None, render_scheduler=None, youtube_pilot=None, private_pilot_upload=None, scheduled_private_uploads=None, tiktok_cloud=None):
         self._routing, self._scanner, self._workspace_id, self._processor = routing, scanner, workspace_id, processor
         self._slot_planner = slot_planner
         self._vision_analysis = vision_analysis
@@ -71,6 +71,7 @@ class FolderWorkflowController:
         self._youtube_pilot = youtube_pilot
         self._private_pilot_upload = private_pilot_upload
         self._scheduled_private_uploads = scheduled_private_uploads
+        self._tiktok_cloud = tiktok_cloud
 
     def mappings(self):
         return self._routing.list_mappings(self._workspace_id)
@@ -311,6 +312,9 @@ class FolderWorkflowController:
             ) from error
 
     def scheduled_private_upload_status(self, mapping_id: str):
+        mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
+        if mapping is not None and mapping.platform.value == "tiktok":
+            return None if self._tiktok_cloud is None else self._tiktok_cloud.status(mapping_id)
         if self._scheduled_private_uploads is None:
             return None
         return self._scheduled_private_uploads.status(mapping_id)
@@ -335,7 +339,14 @@ class FolderWorkflowController:
     def enable_scheduled_public_publishing(
         self, mapping_id: str, source_file_id: str, *, confirmed: bool
     ):
-        self._selection(mapping_id, source_file_id)
+        mapping, _source = self._selection(mapping_id, source_file_id)
+        if mapping.platform.value == "tiktok":
+            if self._tiktok_cloud is None:
+                raise FolderWorkflowError("TikTok cloud scheduling is unavailable.")
+            try:
+                return self._tiktok_cloud.enable_public(mapping_id, confirmed=confirmed)
+            except Exception as error:
+                raise FolderWorkflowError(str(error)) from error
         if self._scheduled_private_uploads is None:
             raise FolderWorkflowError("Scheduled YouTube publishing is unavailable.")
         try:
@@ -350,6 +361,11 @@ class FolderWorkflowController:
             ) from error
 
     def disable_scheduled_private_uploads(self, mapping_id: str):
+        mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
+        if mapping is not None and mapping.platform.value == "tiktok":
+            if self._tiktok_cloud is None:
+                raise FolderWorkflowError("TikTok cloud scheduling is unavailable.")
+            return self._tiktok_cloud.disable(mapping_id)
         if self._scheduled_private_uploads is None:
             raise FolderWorkflowError("Scheduled private YouTube uploads are unavailable.")
         try:
@@ -431,7 +447,11 @@ class FolderWorkflowController:
                 ))
             self._save_autopilot_failures(mapping_id, failures)
 
-        events.extend(self.tick_scheduled_private_uploads())
+        if mapping.platform.value == "tiktok":
+            if self._tiktok_cloud is not None:
+                events.extend(self._tiktok_cloud.tick(mapping_id))
+        else:
+            events.extend(self.tick_scheduled_private_uploads())
         events.extend(self._archive_confirmed_sources(mapping_id))
         return tuple(events)
 
@@ -477,12 +497,12 @@ class FolderWorkflowController:
                     raise
                 events.append(FolderAutopilotEvent(
                     mapping_id, source.id, "archived",
-                    f"YouTube scheduling confirmed; source moved to {archive}.",
+                    f"{mapping.platform.value.title()} scheduling confirmed; source moved to {archive}.",
                 ))
             except Exception:
                 events.append(FolderAutopilotEvent(
                     mapping_id, source.id, "failed",
-                    "YouTube scheduling is confirmed, but the source could not be moved to Scheduled Already.",
+                    f"{mapping.platform.value.title()} scheduling is confirmed, but the source could not be moved to Scheduled Already.",
                 ))
         return tuple(events)
 

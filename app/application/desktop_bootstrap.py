@@ -51,6 +51,7 @@ from app.application.folder_private_pilot_upload import (
 from app.application.folder_scheduled_private_uploads import (
     FolderScheduledPrivateUploadService,
 )
+from app.application.folder_tiktok_cloud import FolderTikTokCloudService
 from app.application.folder_mappings import FolderMappingsService
 from app.application.folder_scanner import FolderScanService
 from app.application.folder_workflow import FolderWorkflowController
@@ -95,7 +96,8 @@ def build_desktop_runtime(
             workspace.id,
         )
         publishing_queue = PublishingQueueService(PublishingQueueRepository(sessions))
-        credential_provider = WindowsCredentialManagerProvider(NativeWindowsCredentialManagerBackend())
+        credential_backend = NativeWindowsCredentialManagerBackend()
+        credential_provider = WindowsCredentialManagerProvider(credential_backend)
         connection_repository = PublishingAccountConnectionRepository(sessions)
         configured_accounts = []
         for account in services.social_accounts.list(workspace.id):
@@ -245,6 +247,14 @@ def build_desktop_runtime(
             render_scheduler=render_scheduler,
             now=lambda: datetime.now(timezone.utc),
         )
+        tiktok_cloud = FolderTikTokCloudService(
+            workspace_id=workspace.id,
+            routing=routing_repository,
+            reviews=review_repository,
+            renderer=approved_renderer,
+            render_scheduler=render_scheduler,
+            credential_backend=credential_backend,
+        )
         folder_workflow = FolderWorkflowController(
             routing_repository,
             folder_mappings.scanner,
@@ -257,6 +267,7 @@ def build_desktop_runtime(
             youtube_pilot=youtube_pilot,
             private_pilot_upload=private_pilot_upload,
             scheduled_private_uploads=scheduled_private_uploads,
+            tiktok_cloud=tiktok_cloud,
         )
         database_path = Path(settings.database_url.removeprefix("sqlite:///"))
         operations = OperationsController(

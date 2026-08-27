@@ -32,6 +32,12 @@ async function addJob(request, env) {
   return json({ id, status: "queued", scheduled_at: when.toISOString() }, 201);
 }
 
+async function jobStatus(request, env, id) {
+  if (!authorized(request, env)) return json({ error: "unauthorized" }, 401);
+  const job = await env.DB.prepare("SELECT id,status,scheduled_at,publish_id,last_error FROM tiktok_jobs WHERE id=?").bind(id).first();
+  return job ? json(job) : json({ error: "not_found" }, 404);
+}
+
 async function media(request, env, id, token) {
   const job = await env.DB.prepare("SELECT object_key,status,media_token FROM tiktok_jobs WHERE id=?").bind(id).first();
   if (!job || token !== job.media_token || !["publishing", "processing"].includes(job.status)) return new Response("Not found", { status: 404 });
@@ -95,6 +101,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "POST" && url.pathname === "/v1/jobs") return addJob(request, env);
+    const statusMatch = url.pathname.match(/^\/v1\/jobs\/([^/]+)$/);
+    if (request.method === "GET" && statusMatch) return jobStatus(request, env, statusMatch[1]);
     const match = url.pathname.match(/^\/media\/([^/]+)\/([^/]+)$/);
     if (request.method === "GET" && match) return media(request, env, match[1], match[2]);
     if (request.method === "GET" && url.pathname === "/health") return json({ ok: true });
@@ -102,4 +110,3 @@ export default {
   },
   async scheduled(_controller, env, ctx) { ctx.waitUntil(tick(env)); }
 };
-

@@ -12,5 +12,4 @@ bucket_name = "social-publishing-temp"
 [[d1_databases]]
 binding = "DB"
 database_name = "ai-media-studio-tiktok"
-database_id = "REPLACE_AFTER_D1_CREATE"
-
+database_id = "341f5b3c-1fa9-4a9d-baca-22157dc710a1"

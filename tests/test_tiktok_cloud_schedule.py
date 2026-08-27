@@ -32,3 +32,16 @@ def test_schedule_uploads_private_object_and_submits_future_utc_job(tmp_path):
     assert seen["authorization"] == "Bearer token"
     assert seen["body"]["account_id"] == 1014
     assert s3.uploaded[1]["ExtraArgs"] == {"ContentType": "video/mp4"}
+
+
+def test_status_uses_authenticated_worker_endpoint():
+    seen = {}
+    def opener(request, timeout):
+        seen["url"] = request.full_url
+        seen["authorization"] = request.headers["Authorization"]
+        return Response({"id": "job-1", "status": "completed", "scheduled_at": "future", "publish_id": "post-1"})
+    client = TikTokCloudScheduler(worker_url="https://scheduler.example", desktop_token="token",
+        r2_endpoint="https://r2", r2_access_key="a", r2_secret_key="s", s3_client=S3(), opener=opener)
+    result = client.status("job-1")
+    assert result.status == "completed" and result.publish_id == "post-1"
+    assert seen == {"url": "https://scheduler.example/v1/jobs/job-1", "authorization": "Bearer token"}

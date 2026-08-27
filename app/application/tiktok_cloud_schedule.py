@@ -23,6 +23,14 @@ class ScheduledTikTokJob:
     object_key: str
 
 
+@dataclass(frozen=True)
+class TikTokCloudJobStatus:
+    job_id: str
+    status: str
+    scheduled_at: str
+    publish_id: str | None = None
+
+
 class TikTokCloudScheduler:
     def __init__(self, *, worker_url: str, desktop_token: str, r2_endpoint: str,
                  r2_access_key: str, r2_secret_key: str,
@@ -79,7 +87,25 @@ class TikTokCloudScheduler:
             if uploaded: self._cleanup(object_key)
             raise TikTokCloudScheduleError("The TikTok cloud schedule could not be created.") from error
 
+    def status(self, job_id: str) -> TikTokCloudJobStatus:
+        request = Request(
+            f"{self.worker_url}/v1/jobs/{job_id}",
+            headers={"authorization": f"Bearer {self.desktop_token}"},
+        )
+        try:
+            with self.opener(request, timeout=60) as response:
+                result = json.loads(response.read().decode())
+        except Exception as error:
+            raise TikTokCloudScheduleError("TikTok cloud status is unavailable.") from error
+        if not isinstance(result, dict) or result.get("id") != job_id:
+            raise TikTokCloudScheduleError("TikTok cloud status is incomplete.")
+        return TikTokCloudJobStatus(
+            job_id,
+            str(result.get("status", "unknown")),
+            str(result.get("scheduled_at", "")),
+            str(result["publish_id"]) if result.get("publish_id") else None,
+        )
+
     def _cleanup(self, object_key: str) -> None:
         try: self.s3.delete_object(Bucket=self.bucket, Key=object_key)
         except Exception: pass
-

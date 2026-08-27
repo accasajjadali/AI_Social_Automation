@@ -1,0 +1,8 @@
+{
+  "name": "ai-media-studio-tiktok-scheduler",
+  "private": true,
+  "scripts": { "deploy": "wrangler deploy", "dev": "wrangler dev", "test": "node --test test/*.test.js" },
+  "devDependencies": { "wrangler": "^4.33.1" },
+  "type": "module"
+}
+

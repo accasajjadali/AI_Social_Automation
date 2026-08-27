@@ -1,6 +1,11 @@
 name = "ai-media-studio-tiktok-scheduler"
 main = "src/index.js"
 compatibility_date = "2026-08-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+PUBLIC_BASE_URL = "https://ai-media-studio-tiktok-scheduler.sajjad-ai-media.workers.dev"
 
 [triggers]
 crons = ["* * * * *"]

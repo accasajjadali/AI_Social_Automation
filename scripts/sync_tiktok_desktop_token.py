@@ -20,7 +20,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 WORKER_ROOT = PROJECT_ROOT / "cloudflare" / "tiktok-scheduler"
 
 
-def _npx_command() -> list[str]:
+def _npx_command() -> str:
     candidate = shutil.which("npx.cmd")
     if candidate is None:
         candidate = str(
@@ -30,14 +30,7 @@ def _npx_command() -> list[str]:
         )
     if not Path(candidate).is_file():
         raise RuntimeError("Node.js npx.cmd is unavailable.")
-    command_processor = os.environ.get("ComSpec", r"C:\Windows\System32\cmd.exe")
-    return [
-        command_processor,
-        "/d",
-        "/s",
-        "/c",
-        f'""{candidate}" wrangler secret put DESKTOP_API_TOKEN"',
-    ]
+    return f'"{candidate}" wrangler secret put DESKTOP_API_TOKEN'
 
 
 def _verify(worker_url: str, token: str) -> None:
@@ -74,6 +67,7 @@ def main() -> int:
             input=token + "\n",
             text=True,
             check=False,
+            shell=True,
         )
         if completed.returncode != 0:
             print("FAILED: Cloudflare did not accept the replacement Worker secret.")

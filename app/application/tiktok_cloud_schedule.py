@@ -61,31 +61,52 @@ class TikTokCloudScheduler:
         clean_title = title.strip()[:150]
         if not clean_title:
             raise TikTokCloudScheduleError("Enter a TikTok caption.")
-        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        digest = _sha256_file(path)
         idem = hashlib.sha256(f"{account_id}:{digest}:{when.isoformat()}".encode()).hexdigest()
         object_key = f"tiktok-scheduled/{account_id}/{uuid4().hex}/{path.name}"
-        uploaded = False
         try:
-            self.s3.upload_file(str(path), self.bucket, object_key, ExtraArgs={"ContentType": "video/mp4"})
-            uploaded = True
-            payload = json.dumps({"account_id": int(account_id), "object_key": object_key,
-                                  "title": clean_title, "scheduled_at": when.isoformat(),
-                                  "idempotency_key": idem}).encode()
-            request = Request(f"{self.worker_url}/v1/jobs", data=payload, method="POST",
-                              headers={"authorization": f"Bearer {self.desktop_token}",
-                                       "content-type": "application/json"})
+            self.s3.upload_file(
+                str(path), self.bucket, object_key,
+                ExtraArgs={"ContentType": "video/mp4"},
+            )
+        except Exception as error:
+            raise TikTokCloudScheduleError(
+                "R2 upload failed. Check the stored R2 Access Key ID, Secret Access Key, endpoint, and bucket permission."
+            ) from error
+
+        payload = json.dumps({"account_id": int(account_id), "object_key": object_key,
+                              "title": clean_title, "scheduled_at": when.isoformat(),
+                              "idempotency_key": idem}).encode()
+        request = Request(f"{self.worker_url}/v1/jobs", data=payload, method="POST",
+                          headers={"authorization": f"Bearer {self.desktop_token}",
+                                   "content-type": "application/json"})
+        try:
             with self.opener(request, timeout=60) as response:
                 result = json.loads(response.read().decode())
-            if not isinstance(result, dict) or not result.get("id"):
-                raise TikTokCloudScheduleError("Cloud scheduler returned an incomplete response.")
-            return ScheduledTikTokJob(str(result["id"]), str(result.get("status", "queued")),
-                                      str(result.get("scheduled_at", when.isoformat())), object_key)
-        except TikTokCloudScheduleError:
-            if uploaded: self._cleanup(object_key)
-            raise
-        except (HTTPError, URLError, TimeoutError, ValueError, Exception) as error:
-            if uploaded: self._cleanup(object_key)
-            raise TikTokCloudScheduleError("The TikTok cloud schedule could not be created.") from error
+        except HTTPError as error:
+            self._cleanup(object_key)
+            if error.code == 401:
+                raise TikTokCloudScheduleError(
+                    "Cloudflare Worker authentication failed. The desktop token does not match the deployed Worker secret."
+                ) from error
+            raise TikTokCloudScheduleError(
+                f"Cloudflare Worker rejected the schedule request (HTTP {error.code})."
+            ) from error
+        except (URLError, TimeoutError) as error:
+            self._cleanup(object_key)
+            raise TikTokCloudScheduleError(
+                "Cloudflare Worker could not be reached from this computer."
+            ) from error
+        except Exception as error:
+            self._cleanup(object_key)
+            raise TikTokCloudScheduleError(
+                "Cloudflare Worker returned an invalid scheduling response."
+            ) from error
+        if not isinstance(result, dict) or not result.get("id"):
+            self._cleanup(object_key)
+            raise TikTokCloudScheduleError("Cloud scheduler returned an incomplete response.")
+        return ScheduledTikTokJob(str(result["id"]), str(result.get("status", "queued")),
+                                  str(result.get("scheduled_at", when.isoformat())), object_key)
 
     def status(self, job_id: str) -> TikTokCloudJobStatus:
         request = Request(
@@ -109,3 +130,11 @@ class TikTokCloudScheduler:
     def _cleanup(self, object_key: str) -> None:
         try: self.s3.delete_object(Bucket=self.bucket, Key=object_key)
         except Exception: pass
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()

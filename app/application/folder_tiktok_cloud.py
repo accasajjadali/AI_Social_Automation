@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import json
 
 from app.application.folder_routing import MappingFileState
-from app.application.tiktok_cloud_schedule import TikTokCloudScheduler
+from app.application.tiktok_cloud_schedule import TikTokCloudScheduler, TikTokCloudScheduleError
 
 
 CONFIG_TARGET = "AI-Media-Studio-TikTok-Cloud"
@@ -142,8 +142,16 @@ class FolderTikTokCloudService:
                 self._advance_to_scheduled(source)
                 jobs[source.id] = {"job_id": result.job_id, "status": result.status, "scheduled_at": result.scheduled_at}
                 events.append(FolderTikTokCloudEvent(mapping_id, source.id, "scheduled", "AI metadata and the assigned slot were sent to the TikTok cloud scheduler."))
+            except TikTokCloudScheduleError as error:
+                events.append(FolderTikTokCloudEvent(
+                    mapping_id, source.id, "failed",
+                    f"{error} The source remains available.",
+                ))
             except Exception:
-                events.append(FolderTikTokCloudEvent(mapping_id, source.id, "failed", "TikTok cloud staging did not complete; the source remains available."))
+                events.append(FolderTikTokCloudEvent(
+                    mapping_id, source.id, "failed",
+                    "TikTok cloud staging did not complete; the source remains available.",
+                ))
 
         latest = self.routing.get_mapping(self.workspace_id, mapping_id)
         values = dict(latest.configuration)

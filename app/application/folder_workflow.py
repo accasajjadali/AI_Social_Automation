@@ -129,9 +129,19 @@ class FolderWorkflowController:
             raise FolderWorkflowError("Local video analysis is unavailable.")
         mapping, source = self._selection(mapping_id, source_file_id)
         try:
+            folder = self._routing.get_folder(
+                self._workspace_id, mapping.source_folder_id
+            )
+            content_context = mapping.configuration.get("content_context", "")
+            if not isinstance(content_context, str):
+                content_context = ""
             draft = self._vision_analysis.analyze(
                 source.source_path,
-                channel_context=f"{mapping.platform.value} channel {mapping.destination_identity}",
+                channel_context=(
+                    f"{mapping.platform.value} channel {mapping.destination_identity}. "
+                    f"Content series: {folder.label if folder is not None else 'unspecified'}. "
+                    f"{content_context.strip()[:1000]}"
+                ).strip(),
             )
         except VideoVisionAnalysisError as error:
             raise FolderWorkflowError(str(error)) from error

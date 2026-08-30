@@ -1,8 +1,11 @@
 import io
 import json
 from datetime import datetime, timedelta, timezone
+from urllib.error import HTTPError
 
-from app.application.tiktok_cloud_schedule import TikTokCloudScheduler
+import pytest
+
+from app.application.tiktok_cloud_schedule import TikTokCloudScheduler, TikTokCloudScheduleError
 
 
 class S3:
@@ -45,3 +48,39 @@ def test_status_uses_authenticated_worker_endpoint():
     result = client.status("job-1")
     assert result.status == "completed" and result.publish_id == "post-1"
     assert seen == {"url": "https://scheduler.example/v1/jobs/job-1", "authorization": "Bearer token"}
+
+
+def test_schedule_reports_r2_upload_failure_without_exposing_credentials(tmp_path):
+    video = tmp_path / "v.mp4"; video.write_bytes(b"video")
+    class BrokenS3(S3):
+        def upload_file(self, *args, **kwargs):
+            raise RuntimeError("private-secret")
+    client = TikTokCloudScheduler(
+        worker_url="https://scheduler.example", desktop_token="token",
+        r2_endpoint="https://r2", r2_access_key="a", r2_secret_key="s",
+        s3_client=BrokenS3(),
+    )
+    with pytest.raises(TikTokCloudScheduleError, match="R2 upload failed") as error:
+        client.schedule(
+            video_path=video, account_id=1014, title="caption",
+            scheduled_at=datetime.now(timezone.utc) + timedelta(hours=1),
+        )
+    assert "private-secret" not in str(error.value)
+
+
+def test_schedule_reports_worker_token_mismatch_and_removes_uploaded_object(tmp_path):
+    video = tmp_path / "v.mp4"; video.write_bytes(b"video")
+    def unauthorized(request, timeout):
+        raise HTTPError(request.full_url, 401, "Unauthorized", {}, None)
+    s3 = S3()
+    client = TikTokCloudScheduler(
+        worker_url="https://scheduler.example", desktop_token="wrong",
+        r2_endpoint="https://r2", r2_access_key="a", r2_secret_key="s",
+        s3_client=s3, opener=unauthorized,
+    )
+    with pytest.raises(TikTokCloudScheduleError, match="desktop token does not match"):
+        client.schedule(
+            video_path=video, account_id=1014, title="caption",
+            scheduled_at=datetime.now(timezone.utc) + timedelta(hours=1),
+        )
+    assert s3.deleted["Bucket"] == "social-publishing-temp"

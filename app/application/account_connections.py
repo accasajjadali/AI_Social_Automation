@@ -23,6 +23,7 @@ class ConfiguredPublishingAccount:
     credential: CredentialReference
     display_name: str = ""
     external_identifier: str = ""
+    connection_provider: str = ""
 
     def __post_init__(self) -> None:
         if not isinstance(self.account, PublishingAccountReference) or not isinstance(self.credential, CredentialReference):
@@ -101,13 +102,14 @@ class AccountConnectionController:
             rows = []
             for configured in self._accounts:
                 readiness = self._onboarding.readiness(configured.account, configured.credential.credential_id) if self._onboarding else None
-                connected = readiness.is_ready if readiness is not None else self._availability.availability(configured.credential).is_available
+                provider_connected = configured.connection_provider == "muapi"
+                connected = provider_connected or (readiness.is_ready if readiness is not None else self._availability.availability(configured.credential).is_available)
                 adapter = self._adapters.get(configured.account.platform)
                 valid = bool(adapter and adapter.validate_account(configured.account).is_valid)
                 rows.append(AccountConnectionItem(
                     configured.account, connected, valid,
-                    readiness.state.value if readiness is not None else ("connected" if connected else "configured"),
-                    readiness.message if readiness is not None else "",
+                    "connected via MuAPI" if provider_connected else (readiness.state.value if readiness is not None else ("connected" if connected else "configured")),
+                    "Publishing is connected through MuAPI." if provider_connected else (readiness.message if readiness is not None else ""),
                     configured.display_name, configured.external_identifier,
                 ))
             self._state = AccountConnectionsPresentationState(tuple(rows))

@@ -78,7 +78,7 @@ def test_analysis_is_selected_source_only_and_does_not_change_source_or_workflow
 
     review = controller.analyze("map-a", "source-a")
 
-    assert vision.calls == [(str(source_path), "youtube channel channel-a")]
+    assert vision.calls == [(str(source_path), "youtube channel channel-a. Content series: map-a.")]
     assert review.draft.title == "Local Video" and review.approved is False
     assert source_path.read_bytes() == b"unchanged source"
     assert repo.list_source_files("workspace", "map-a")[0].state.value == "discovered"

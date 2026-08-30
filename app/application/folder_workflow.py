@@ -18,6 +18,9 @@ from app.application.folder_youtube_pilot import FolderYouTubePilotError
 from app.application.video_vision_analysis import VideoVisionAnalysisError, VideoVisionDraft
 
 
+AUTOPILOT_RETRY_REVISION = 2
+
+
 class FolderWorkflowError(ValueError):
     """Sanitized workflow error safe for desktop presentation."""
 
@@ -408,6 +411,8 @@ class FolderWorkflowController:
         mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
         settings = dict(mapping.configuration.get("folder_autopilot", {}))
         failures = dict(settings.get("failures", {}))
+        if settings.get("retry_revision") != AUTOPILOT_RETRY_REVISION:
+            failures = {}
         candidate = None
         for source in self._routing.list_source_files(self._workspace_id, mapping_id):
             if source.state not in {MappingFileState.DISCOVERED, MappingFileState.QUEUED}:
@@ -463,6 +468,7 @@ class FolderWorkflowController:
             "enabled": True,
             "user_confirmed": True,
             "archive_folder": "Scheduled Already",
+            "retry_revision": AUTOPILOT_RETRY_REVISION,
             "failures": failures,
         })
         configuration["folder_autopilot"] = settings

@@ -4,6 +4,9 @@ import json
 
 from app.application.folder_tiktok_cloud import CONFIG_TARGET
 from app.security.publishing_credentials import NativeWindowsCredentialManagerBackend
+from app.config import load_settings
+from app.services.container import ServiceContainer
+from app.application.desktop_bootstrap import _workspace
 
 
 TOKEN_TARGET = "AI-Media-Studio-TikTok-Scheduler"
@@ -36,7 +39,35 @@ def main():
         "account_ids": {"trend.pulse97": 1014},
     }
     backend.write(CONFIG_TARGET, json.dumps(value, separators=(",", ":")).encode())
-    print("SUCCESS: TikTok cloud automation configured for trend.pulse97 (MuAPI 1014).")
+
+    services = ServiceContainer.build(load_settings())
+    workspace = _workspace(services, None)
+    existing = next(
+        (
+            account for account in services.accounts.list(workspace.id, platform="tiktok")
+            if account.account_identifier == "trend.pulse97"
+        ),
+        None,
+    )
+    if existing is None:
+        existing = services.accounts.create(
+            workspace.id,
+            "tiktok",
+            "Trend Pulse",
+            "trend.pulse97",
+            "trend.pulse97",
+            "Publishing is connected through MuAPI account 1014.",
+        )
+    elif not existing.is_active:
+        existing = services.accounts.enable(workspace.id, existing.id)
+    services.accounts.update(
+        workspace.id,
+        existing.id,
+        status="connected",
+        connection_status="connected",
+        notes="Publishing is connected through MuAPI account 1014.",
+    )
+    print("SUCCESS: TikTok cloud automation configured and Trend Pulse registered in AI Media Studio.")
     return 0
 
 

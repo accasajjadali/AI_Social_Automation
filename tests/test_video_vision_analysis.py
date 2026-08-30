@@ -88,7 +88,7 @@ class _Engine:
         self.calls.append((feature, prompt, kwargs))
         if feature == "video_vision_observation":
             assert "Do not return JSON or metadata" in prompt
-            assert kwargs["images"] == ("frame-0",)
+            assert kwargs["images"][0].startswith("frame-")
             return SimpleNamespace(text="Hands assemble a lion from leaves.")
         assert feature == "video_vision_metadata"
         assert "Hands assemble a lion from leaves." in prompt
@@ -115,6 +115,7 @@ def test_vision_analysis_returns_reviewable_metadata_without_mutating_source():
     assert draft.tags[-1] == "shorts"
     assert draft.hashtags == ("#NatureArt", "#LeafArt", "#Shorts")
     assert [call[0] for call in engine.calls] == [
+        "video_vision_observation", "video_vision_observation",
         "video_vision_observation", "video_vision_metadata"
     ]
 
@@ -183,11 +184,12 @@ def test_partial_moondream_metadata_is_completed_from_visual_observation():
     assert all(item.startswith("#") for item in draft.hashtags)
     assert draft.edit_guidance
     assert [call[0] for call in engine.calls] == [
+        "video_vision_observation", "video_vision_observation",
         "video_vision_observation", "video_vision_metadata", "video_vision_title",
         "video_vision_hook", "video_vision_keywords"
     ]
-    assert "high-CTR YouTube Shorts metadata editor" in engine.calls[1][1]
-    assert "images" not in engine.calls[2][2]
+    assert "high-retention short-form social metadata editor" in engine.calls[3][1]
+    assert "images" not in engine.calls[4][2]
     assert draft.hashtags[:3] == ("#LeafArt", "#LionArt", "#NatureArt")
 
 
@@ -253,3 +255,40 @@ def test_missing_text_model_is_reported_instead_of_returning_generic_copy():
 def test_vision_draft_rejects_unbounded_or_incomplete_metadata():
     with pytest.raises(ValueError):
         VideoVisionDraft.from_mapping({"title": "Only a title"})
+
+
+def test_vision_analysis_combines_beginning_middle_and_end_before_metadata():
+    class TimelineEngine:
+        def __init__(self):
+            self.observations = iter((
+                "A donkey hangs from a crane above the ocean.",
+                "A giant sea creature rises toward the suspended donkey.",
+                "The creature swallows the donkey and the empty chain remains.",
+            ))
+            self.metadata_prompt = ""
+
+        def generate(self, feature, prompt, **kwargs):
+            if feature == "video_vision_observation":
+                return SimpleNamespace(text=next(self.observations))
+            self.metadata_prompt = prompt
+            return SimpleNamespace(structured_data={
+                "summary": "A suspended donkey is used as bait and swallowed by a sea monster.",
+                "hook": "They lowered a donkey as bait—then the monster surfaced.",
+                "title": "A Donkey Was Used as Bait for a Sea Monster",
+                "description": "A giant creature rises from the ocean and takes the suspended bait.",
+                "tags": ["sea monster", "donkey bait", "ocean creature", "monster attack", "short video"],
+                "hashtags": ["#SeaMonster", "#MonsterAttack", "#OceanCreature"],
+                "edit_guidance": "Preserve the full setup, attack, and empty-chain reveal.",
+            })
+
+    engine = TimelineEngine()
+    draft = VideoVisionAnalysisService(engine, _Sampler()).analyze(
+        "video.mp4",
+        channel_context="TikTok Trend Pulse. Content series: Monster Ocean Attack.",
+        count=3,
+    )
+
+    assert "25%: A donkey hangs" in engine.metadata_prompt
+    assert "50%: A giant sea creature rises" in engine.metadata_prompt
+    assert "75%: The creature swallows" in engine.metadata_prompt
+    assert draft.title == "A Donkey Was Used as Bait for a Sea Monster"

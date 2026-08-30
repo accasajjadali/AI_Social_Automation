@@ -281,7 +281,7 @@ class VideoVisionAnalysisService:
                     timeline = timeline_response.text.strip()
                     if timeline:
                         observation = timeline
-                except AiProviderUnavailableError:
+                except Exception:
                     pass
             if not observation:
                 if observation_error is not None:

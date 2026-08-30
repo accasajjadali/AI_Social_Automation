@@ -126,6 +126,41 @@ class FolderRoutingRepository:
             ))
         return item
 
+    def restore_mapping(
+        self, workspace_id: str, source_folder_id: str, account_id: str, *,
+        channel_profile_id: str | None, configuration, enabled: bool = True,
+    ) -> FolderAccountMapping | None:
+        """Restore one retired folder/account mapping with replacement settings."""
+        with self.sessions.begin() as session:
+            record = session.scalar(select(FolderAccountMappingRecord).where(
+                FolderAccountMappingRecord.workspace_id == workspace_id,
+                FolderAccountMappingRecord.source_folder_id == source_folder_id,
+                FolderAccountMappingRecord.account_id == account_id,
+            ))
+            if record is None:
+                return None
+            if record.retired_at is None:
+                raise FolderRoutingError("This folder and account are already mapped.")
+            if channel_profile_id is not None:
+                profile = session.scalar(select(ChannelProfileRecord).where(
+                    ChannelProfileRecord.workspace_id == workspace_id,
+                    ChannelProfileRecord.id == channel_profile_id,
+                ))
+                if profile is None:
+                    raise FolderRoutingError("Channel profile is not in this workspace.")
+            candidate = FolderAccountMapping(
+                record.id, record.workspace_id, record.source_folder_id, record.account_id,
+                record.platform, record.destination_identity, channel_profile_id,
+                configuration or {}, enabled,
+            )
+            record.channel_profile_id = channel_profile_id
+            record.configuration_json = candidate.configuration_json()
+            record.enabled = enabled
+            record.retired_at = None
+            record.updated_at = datetime.now(timezone.utc)
+            session.flush()
+            return self._mapping(record)
+
     def get_mapping(self, workspace_id: str, mapping_id: str) -> FolderAccountMapping | None:
         with self.sessions() as session:
             record = session.scalar(select(FolderAccountMappingRecord).where(

@@ -38,9 +38,13 @@ class ApprovedRenderSchedulingService:
                 "The selected folder mapping is unavailable or paused."
             )
         policy = self.planner.policy_for(mapping_id)
-        if policy.execution_mode is not ScheduleExecutionMode.LOCAL_DESKTOP:
+        cloud_tiktok = (
+            mapping.platform.value == "tiktok"
+            and policy.execution_mode is ScheduleExecutionMode.PLATFORM_NATIVE
+        )
+        if policy.execution_mode is not ScheduleExecutionMode.LOCAL_DESKTOP and not cloud_tiktok:
             raise ApprovedRenderSchedulingError(
-                "Only verified local-desktop scheduling is available."
+                "Only verified local-desktop scheduling or TikTok cloud scheduling is available."
             )
         render = self.renderer.current_completed(
             self.workspace_id, mapping_id, source_file_id

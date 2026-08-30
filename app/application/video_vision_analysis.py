@@ -213,8 +213,11 @@ class VideoVisionAnalysisService:
             "description, tags, hashtags, edit_guidance. summary, hook, title, description, "
             "and edit_guidance must be non-empty strings. tags must be an array of 5 to 15 "
             "plain search tags. hashtags must be an array of 3 to 8 strings beginning with #. "
-            "Write a specific 40-70 character title that creates curiosity around the visible "
-            "subject, transformation, process, or reveal. Write an 8-20 word hook that gives "
+            "Write a specific 40-70 character title that names the main subject and the visible "
+            "consequence or outcome. Never use vague phrases such as unseen connection, hidden "
+            "connection, mysterious event, or what happens next when the outcome is visible. "
+            "For an animal-bait monster video, name the animal, bait setup, and monster attack "
+            "truthfully. Write an 8-20 word hook that gives "
             "a truthful reason to watch to the end. Keep the summary to one or two factual "
             "sentences. Use relevant searchable tags and concise hashtags. Avoid vague titles "
             "such as 'Nature Art Process', unsupported superlatives, and misleading clickbait. "
@@ -255,6 +258,31 @@ class VideoVisionAnalysisService:
                 observation = "\n".join(
                     f"{percent}%: {visible}" for percent, visible in observations
                 )
+            if observation:
+                try:
+                    timeline_response = self._engine.generate(
+                        "video_vision_timeline",
+                        (
+                            "The attached images are chronological frames from one short video. "
+                            "Describe the complete beginning-to-end event in two factual sentences. "
+                            "Resolve contradictions across frames and identify the animal precisely; "
+                            "a donkey has long ears and a distinct muzzle and must not be called a horse. "
+                            "State explicitly if the animal is suspended as bait, if a sea monster "
+                            "surfaces or attacks, what is swallowed, and what remains at the end, but "
+                            "only when supported by the images. Avoid vague phrases such as mysterious "
+                            "event, unseen connection, or hidden connection.\n"
+                            f"Channel context: {channel_context.strip()}\n"
+                            f"Per-frame observations:\n{observation[:4000]}"
+                        ),
+                        images=tuple(frame.jpeg_base64 for frame in frames),
+                        temperature=0.0,
+                        max_tokens=320,
+                    )
+                    timeline = timeline_response.text.strip()
+                    if timeline:
+                        observation = timeline
+                except AiProviderUnavailableError:
+                    pass
             if not observation:
                 if observation_error is not None:
                     raise observation_error

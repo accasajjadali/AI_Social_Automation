@@ -65,3 +65,24 @@ def test_malformed_configured_account_is_rejected():
     account=PublishingAccountReference("a", PublishingPlatform.YOUTUBE)
     with pytest.raises(ValueError, match="belong"):
         ConfiguredPublishingAccount(account, CredentialReference("c", PublishingAccountReference("other", PublishingPlatform.YOUTUBE)))
+
+
+def test_refresh_recognizes_muapi_backed_tiktok_without_fake_oauth_credential():
+    account = PublishingAccountReference("trend-pulse", PublishingPlatform.TIKTOK)
+    configured = ConfiguredPublishingAccount(
+        account,
+        CredentialReference("desktop-trend-pulse", account),
+        "Trend Pulse",
+        "trend.pulse97",
+        "muapi",
+    )
+    provider = FakeCredentialProvider()
+    controller = AccountConnectionController(
+        (configured,), availability=provider, removal=provider, adapters={}
+    )
+
+    row = controller.refresh().accounts[0]
+
+    assert row.is_connected is True
+    assert row.state == "connected via MuAPI"
+    assert provider.availability(configured.credential).is_available is False

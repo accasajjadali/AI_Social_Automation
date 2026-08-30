@@ -29,6 +29,14 @@ class FolderMappingsService:
         account = self.accounts.get(self.workspace_id, account_id)
         if account is None:
             raise FolderRoutingError("Select a connected destination account.")
+        restored = self.repository.restore_mapping(
+            self.workspace_id, folder_id, account.id,
+            channel_profile_id=channel_profile_id,
+            configuration=configuration or {},
+            enabled=enabled,
+        )
+        if restored is not None:
+            return restored
         return self.repository.create_mapping(FolderAccountMapping(
             str(uuid4()), self.workspace_id, folder_id, account.id, PublishingPlatform.parse(account.platform),
             account.account_identifier, channel_profile_id, configuration or {}, enabled,

@@ -106,9 +106,15 @@ def build_desktop_runtime(
             except ValueError:
                 continue
             existing = connection_repository.get(workspace.id, account.id)
+            muapi_connected = (
+                account.platform == "tiktok"
+                and account.connection_status == "connected"
+                and "MuAPI account" in (account.notes or "")
+            )
             configured_accounts.append(ConfiguredPublishingAccount(
                 reference, CredentialReference(existing.credential_id if existing else f"desktop-{account.id}", reference),
                 account.display_name or account.account_name, account.account_identifier,
+                "muapi" if muapi_connected else "",
             ))
         onboarding = CredentialOnboardingService(workspace_id=workspace.id, repository=connection_repository, credentials=credential_provider)
         def create_social_account(platform, display_name, external_identifier, username=None):

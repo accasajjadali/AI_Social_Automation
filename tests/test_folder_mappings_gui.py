@@ -35,3 +35,41 @@ def test_page_keeps_id_data_and_shows_sanitized_failure():
     page.folder_path.setText(r"D:\Videos\A"); page.add_source_folder()
     assert page.message.text() == "Source folder could not be added. Check the folder and try again."
     page.deleteLater(); application.processEvents()
+
+
+def test_recreating_a_retired_mapping_restores_it_with_the_new_schedule(tmp_path):
+    _routing, sessions, _database = _repository(tmp_path)
+    from app.repositories.accounts import AccountRepository
+    from app.application.services import ChannelProfileService
+    from app.repositories.channel_profiles import ChannelProfileRepository
+    service = FolderMappingsService(
+        FolderRoutingRepository(sessions),
+        AccountRepository(sessions),
+        ChannelProfileService(ChannelProfileRepository(sessions), "workspace-a"),
+        "workspace-a",
+    )
+    folder = service.create_folder(r"D:\\Videos\\TikTok")
+    original = service.create_mapping(
+        folder_id=folder.id, account_id="account-a", channel_profile_id="profile-a"
+    )
+    service.retire(original.id)
+    schedule = {
+        "schedule_policy": {
+            "timezone": "America/Los_Angeles",
+            "slots": ["17:00", "19:00"],
+            "execution_mode": "platform_native",
+            "missed_slots": "skip",
+        }
+    }
+
+    restored = service.create_mapping(
+        folder_id=folder.id,
+        account_id="account-a",
+        channel_profile_id="profile-a",
+        configuration=schedule,
+    )
+
+    assert restored.id == original.id
+    assert restored.enabled is True
+    assert restored.configuration == schedule
+    assert [item.id for item in service.mappings()] == [original.id]

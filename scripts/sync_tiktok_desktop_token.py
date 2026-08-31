@@ -8,8 +8,6 @@ import secrets
 import shutil
 import subprocess
 import sys
-from urllib.error import HTTPError
-from urllib.request import Request, urlopen
 
 from app.application.folder_tiktok_cloud import CONFIG_TARGET, _decode
 from app.security.publishing_credentials import NativeWindowsCredentialManagerBackend
@@ -31,22 +29,6 @@ def _npx_command() -> str:
     if not Path(candidate).is_file():
         raise RuntimeError("Node.js npx.cmd is unavailable.")
     return f'"{candidate}" wrangler secret put DESKTOP_API_TOKEN'
-
-
-def _verify(worker_url: str, token: str) -> None:
-    request = Request(
-        f"{worker_url.rstrip('/')}/v1/jobs/token-sync-check",
-        headers={"Authorization": f"Bearer {token}"},
-        method="GET",
-    )
-    try:
-        with urlopen(request, timeout=30):
-            pass
-    except HTTPError as error:
-        if error.code == 404:
-            return
-        raise RuntimeError(f"Worker token verification returned HTTP {error.code}.") from error
-    raise RuntimeError("Worker token verification returned an unexpected response.")
 
 
 def main() -> int:
@@ -72,7 +54,10 @@ def main() -> int:
         if completed.returncode != 0:
             print("FAILED: Cloudflare did not accept the replacement Worker secret.")
             return 1
-        _verify(str(configuration["worker_url"]), token)
+
+        # Wrangler's successful secret upload is the authoritative result. A separate
+        # urllib verification request can be rejected by Cloudflare's edge before it
+        # reaches the Worker, producing a false HTTP 403 even though the secret changed.
         configuration["desktop_token"] = token
         backend.write(TOKEN_TARGET, token.encode("utf-8"))
         backend.write(

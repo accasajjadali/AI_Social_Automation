@@ -230,7 +230,7 @@ def test_public_autopilot_prepares_one_unscheduled_video_without_per_video_click
     assert "source-a" in controller._render_scheduler.scheduled
 
 
-def test_confirmed_youtube_source_is_moved_without_deletion_or_overwrite(tmp_path):
+def test_confirmed_youtube_source_is_retained_in_main_folder(tmp_path):
     controller, repo, _scanner = _controller(tmp_path, vision=_Vision())
     source_root = tmp_path / "map-a"
     source_root.mkdir(exist_ok=True)
@@ -245,8 +245,23 @@ def test_confirmed_youtube_source_is_moved_without_deletion_or_overwrite(tmp_pat
 
     events = controller._archive_confirmed_sources("map-a")
 
-    archived = source_root / "Scheduled Already" / "a.mp4"
-    assert events[-1].state == "archived"
-    assert archived.read_bytes() == b"original video"
-    assert not original.exists()
-    assert repo.list_source_files("workspace", "map-a")[0].source_path == str(archived)
+    assert original.read_bytes() == b"original video"
+    assert not (source_root / "Scheduled Already").exists()
+    assert repo.list_source_files("workspace", "map-a")[0].source_path == str(original)
+    assert events[-1].state == "retained"
+
+
+def test_background_tick_drives_every_enabled_public_mapping(tmp_path):
+    controller, _repo, _scanner = _controller(tmp_path)
+    calls = []
+    controller.scheduled_private_upload_status = lambda _mapping_id: SimpleNamespace(
+        enabled=True, public_enabled=True
+    )
+    controller.tick_folder_autopilot = lambda mapping_id: (
+        calls.append(mapping_id) or SimpleNamespace(mapping_id=mapping_id),
+    )
+
+    events = controller.tick_all_folder_autopilots()
+
+    assert calls == ["map-a", "map-b"]
+    assert len(events) == 2

@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import json
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.application.folder_routing import (
     AutomationRunState,
@@ -176,6 +176,24 @@ class FolderRoutingRepository:
                 query = query.where(FolderAccountMappingRecord.retired_at.is_(None))
             records = session.scalars(query.order_by(FolderAccountMappingRecord.source_folder_id, FolderAccountMappingRecord.account_id, FolderAccountMappingRecord.id)).all()
             return tuple(self._mapping(record) for record in records)
+
+    def source_fingerprint_first_seen(
+        self, workspace_id: str, source_folder_id: str, source_fingerprint: str
+    ):
+        """Return when this content was first discovered for any mapping of the folder."""
+        with self.sessions() as session:
+            return session.scalar(
+                select(func.min(FolderSourceFileRecord.created_at))
+                .join(
+                    FolderAccountMappingRecord,
+                    FolderAccountMappingRecord.id == FolderSourceFileRecord.mapping_id,
+                )
+                .where(
+                    FolderSourceFileRecord.workspace_id == workspace_id,
+                    FolderAccountMappingRecord.source_folder_id == source_folder_id,
+                    FolderSourceFileRecord.source_fingerprint == source_fingerprint,
+                )
+            )
 
     def set_mapping_enabled(self, workspace_id: str, mapping_id: str, enabled: bool) -> FolderAccountMapping:
         if not isinstance(enabled, bool):

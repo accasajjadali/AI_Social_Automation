@@ -115,7 +115,7 @@ class FolderWorkflowPage(QWidget):
                 if automatic is None
                 else (
                     "Full folder automation: ON — new videos are analyzed, rendered, assigned a slot, "
-                    "scheduled PUBLIC on YouTube, then moved to Scheduled Already."
+                    "and scheduled PUBLIC on YouTube; original source files remain in the main folder."
                     if public_enabled
                     else f"Scheduled private uploads: {automatic.message}"
                 )
@@ -341,18 +341,21 @@ class FolderWorkflowPage(QWidget):
         self.load_review()
 
     def tick_scheduled_private_uploads(self):
+        if self._active or self._scheduled_dispatch_active:
+            return
         status_action = getattr(self.controller, "scheduled_private_upload_status", None)
-        status = status_action(self._mapping_id()) if self._mapping_id() and callable(status_action) else None
-        if self._active or self._scheduled_dispatch_active or not status or not status.enabled:
+        enabled = False
+        if callable(status_action):
+            for mapping in self.controller.mappings():
+                try:
+                    status = status_action(mapping.id)
+                    enabled = enabled or bool(status and status.enabled)
+                except Exception:
+                    continue
+        if not enabled:
             return
         self._scheduled_dispatch_active = True
-        mapping_id = self._mapping_id()
-        action = (
-            lambda: self.controller.tick_folder_autopilot(mapping_id)
-            if getattr(status, "public_enabled", False)
-            else self.controller.tick_scheduled_private_uploads()
-        )
-        worker = _Worker(action)
+        worker = _Worker(self.controller.tick_all_folder_autopilots)
         worker.signals.done.connect(self._scheduled_tick_done)
         self._scheduled_worker = worker
         QThreadPool.globalInstance().start(worker)

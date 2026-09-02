@@ -74,7 +74,7 @@ class FolderTikTokCloudService:
             ready = True
         except Exception:
             ready = False
-        message = "Cloud scheduler ON — approved videos will publish publicly while this PC is off." if enabled and ready else "TikTok cloud setup is ready but disabled." if ready else "TikTok cloud credentials require one-time setup."
+        message = "Cloud scheduler ON — approved videos will publish publicly while this PC is off; original source files remain in the main folder." if enabled and ready else "TikTok cloud setup is ready but disabled." if ready else "TikTok cloud credentials require one-time setup."
         return FolderTikTokCloudStatus(enabled and ready, enabled and ready, message)
 
     def enable_public(self, mapping_id, *, confirmed):
@@ -89,7 +89,15 @@ class FolderTikTokCloudService:
             raise FolderTikTokCloudError("The mapped TikTok account is not configured for MuAPI.")
         values = dict(mapping.configuration)
         values["tiktok_cloud"] = {**dict(values.get("tiktok_cloud", {})), "enabled": True, "jobs": dict(values.get("tiktok_cloud", {}).get("jobs", {}))}
-        values["folder_autopilot"] = {**dict(values.get("folder_autopilot", {})), "enabled": True, "user_confirmed": True, "archive_folder": "Scheduled Already", "failures": dict(values.get("folder_autopilot", {}).get("failures", {}))}
+        autopilot = dict(values.get("folder_autopilot", {}))
+        autopilot.pop("archive_folder", None)
+        autopilot.update({
+            "enabled": True,
+            "user_confirmed": True,
+            "source_retention": "keep",
+            "failures": dict(autopilot.get("failures", {})),
+        })
+        values["folder_autopilot"] = autopilot
         self.routing.update_mapping_configuration(self.workspace_id, mapping_id, values)
         return self.status(mapping_id)
 

@@ -9,7 +9,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-import shutil
 from uuid import uuid4
 
 from app.application.folder_routing import AutomationRunState, FolderAutomationRun, MappingFileState
@@ -401,7 +400,7 @@ class FolderWorkflowController:
             ) from error
 
     def tick_folder_autopilot(self, mapping_id: str):
-        """Prepare one unscheduled source, dispatch scheduled uploads, then archive confirmations.
+        """Prepare one unscheduled source, dispatch scheduled uploads, then retain confirmations.
 
         A persisted scheduled-public opt-in is the durable user approval for this
         zero-touch path.  Failed local work remains in the source folder and is
@@ -416,7 +415,7 @@ class FolderWorkflowController:
         try:
             self.scan(mapping_id)
         except Exception:
-            return (FolderAutopilotEvent(mapping_id, None, "failed", "Automatic folder scan did not complete; no source file was moved."),)
+            return (FolderAutopilotEvent(mapping_id, None, "failed", "Automatic folder scan did not complete; source files remain unchanged."),)
 
         mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
         settings = dict(mapping.configuration.get("folder_autopilot", {}))
@@ -467,17 +466,40 @@ class FolderWorkflowController:
                 events.extend(self._tiktok_cloud.tick(mapping_id))
         else:
             events.extend(self.tick_scheduled_private_uploads())
-        events.extend(self._archive_confirmed_sources(mapping_id))
+        events.extend(self._retain_confirmed_sources(mapping_id))
+        return tuple(events)
+
+    def tick_all_folder_autopilots(self):
+        """Drive every enabled automatic mapping, independent of the selected UI row."""
+        public_mappings = []
+        private_enabled = False
+        for mapping in self._routing.list_mappings(self._workspace_id):
+            if not mapping.enabled:
+                continue
+            automatic = self.scheduled_private_upload_status(mapping.id)
+            if not automatic or not automatic.enabled:
+                continue
+            if automatic.public_enabled:
+                public_mappings.append(mapping)
+            else:
+                private_enabled = True
+
+        events = []
+        for mapping in public_mappings:
+            events.extend(self.tick_folder_autopilot(mapping.id))
+        if private_enabled and not public_mappings:
+            events.extend(self.tick_scheduled_private_uploads())
         return tuple(events)
 
     def _save_autopilot_failures(self, mapping_id: str, failures):
         mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
         configuration = dict(mapping.configuration)
         settings = dict(configuration.get("folder_autopilot", {}))
+        settings.pop("archive_folder", None)
         settings.update({
             "enabled": True,
             "user_confirmed": True,
-            "archive_folder": "Scheduled Already",
+            "source_retention": "keep",
             "retry_revision": AUTOPILOT_RETRY_REVISION,
             "failures": failures,
         })
@@ -486,41 +508,25 @@ class FolderWorkflowController:
             self._workspace_id, mapping_id, configuration
         )
 
-    def _archive_confirmed_sources(self, mapping_id: str):
+    def _retain_confirmed_sources(self, mapping_id: str):
+        """Record confirmed delivery while preserving the original source file."""
         mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
-        folder = self._routing.get_folder(self._workspace_id, mapping.source_folder_id)
-        root = Path(folder.canonical_path).resolve()
-        archive = root / "Scheduled Already"
         events = []
         for source in self._routing.list_source_files(self._workspace_id, mapping_id):
             if source.state is not MappingFileState.PUBLISHED or not source.remote_post_id:
                 continue
             current = Path(source.source_path)
-            try:
-                if current.parent.resolve() != root or not current.is_file():
-                    continue
-                archive.mkdir(parents=True, exist_ok=True)
-                target = archive / current.name
-                if target.exists():
-                    target = archive / f"{current.stem}-{source.id[:8]}{current.suffix}"
-                shutil.move(str(current), str(target))
-                try:
-                    self._routing.relocate_source_file(
-                        self._workspace_id, source.id, str(target)
-                    )
-                except Exception:
-                    shutil.move(str(target), str(current))
-                    raise
-                events.append(FolderAutopilotEvent(
-                    mapping_id, source.id, "archived",
-                    f"{mapping.platform.value.title()} scheduling confirmed; source moved to {archive}.",
-                ))
-            except Exception:
-                events.append(FolderAutopilotEvent(
-                    mapping_id, source.id, "failed",
-                    f"{mapping.platform.value.title()} scheduling is confirmed, but the source could not be moved to Scheduled Already.",
-                ))
+            if not current.is_file():
+                continue
+            events.append(FolderAutopilotEvent(
+                mapping_id, source.id, "retained",
+                f"{mapping.platform.value.title()} publishing confirmed; original source retained in the main folder.",
+            ))
         return tuple(events)
+
+    def _archive_confirmed_sources(self, mapping_id: str):
+        """Compatibility alias for deployments that still call the old helper."""
+        return self._retain_confirmed_sources(mapping_id)
 
     @staticmethod
     def _review(stored):

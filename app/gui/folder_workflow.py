@@ -365,7 +365,13 @@ class FolderWorkflowPage(QWidget):
         if error:
             self.message.setText(error)
         elif result:
-            self.message.setText(result[-1].message)
+            selected = self._mapping_id()
+            relevant = [
+                event for event in result
+                if getattr(event, "mapping_id", None) == selected
+            ]
+            if relevant:
+                self.message.setText(relevant[-1].message)
         self.refresh()
 
     def _run(self, action, callback=None, with_progress=False):

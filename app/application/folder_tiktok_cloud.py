@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 import json
 
 from app.application.folder_routing import MappingFileState
@@ -128,6 +129,59 @@ class FolderTikTokCloudService:
             try:
                 remote = client.status(job["job_id"])
                 job["status"] = remote.status
+                if remote.status in {"cancelled", "canceled"}:
+                    source = next(
+                        (
+                            item
+                            for item in self.routing.list_source_files(
+                                self.workspace_id, mapping_id
+                            )
+                            if item.id == source_id
+                        ),
+                        None,
+                    )
+                    review = self.reviews.get(
+                        self.workspace_id, mapping_id, source_id
+                    )
+                    render = self.renderer.current_completed(
+                        self.workspace_id, mapping_id, source_id
+                    )
+                    original_slot = job.get("scheduled_at")
+                    if (
+                        source is None
+                        or review is None
+                        or not review.approved
+                        or render is None
+                        or not original_slot
+                    ):
+                        events.append(FolderTikTokCloudEvent(
+                            mapping_id, source_id, "waiting",
+                            "Cancelled cloud job retained while the full-screen vertical replacement is prepared.",
+                        ))
+                        continue
+                    scheduled_at = datetime.fromisoformat(
+                        str(original_slot).replace("Z", "+00:00")
+                    )
+                    caption = " ".join(
+                        (review.draft.title.strip(), *review.draft.hashtags)
+                    ).strip()[:150]
+                    result = client.schedule(
+                        video_path=render.output_path,
+                        account_id=account_id,
+                        title=caption,
+                        scheduled_at=scheduled_at,
+                    )
+                    self._advance_to_scheduled(source)
+                    jobs[source_id] = {
+                        "job_id": result.job_id,
+                        "status": result.status,
+                        "scheduled_at": result.scheduled_at,
+                    }
+                    events.append(FolderTikTokCloudEvent(
+                        mapping_id, source_id, "scheduled",
+                        "Full-screen vertical replacement returned to its original TikTok slot.",
+                    ))
+                    continue
                 if remote.status == "completed":
                     source = next((x for x in self.routing.list_source_files(self.workspace_id, mapping_id) if x.id == source_id), None)
                     if source and source.state is MappingFileState.SCHEDULED:

@@ -54,7 +54,7 @@ class TikTokCloudScheduler:
         if not path.is_file() or path.suffix.lower() != ".mp4":
             raise TikTokCloudScheduleError("Select an existing MP4 video.")
         if scheduled_at.tzinfo is None:
-            raise TikTokCloudScheduleError("The scheduled time must include a timezone.")
+            scheduled_at = scheduled_at.replace(tzinfo=timezone.utc)
         when = scheduled_at.astimezone(timezone.utc)
         if when <= datetime.now(timezone.utc):
             raise TikTokCloudScheduleError("Choose a future posting time.")
@@ -78,8 +78,10 @@ class TikTokCloudScheduler:
                               "title": clean_title, "scheduled_at": when.isoformat(),
                               "idempotency_key": idem}).encode()
         request = Request(f"{self.worker_url}/v1/jobs", data=payload, method="POST",
-                          headers={"authorization": f"Bearer {self.desktop_token}",
-                                   "content-type": "application/json"})
+                          headers={"x-desktop-token": self.desktop_token,
+                                   "content-type": "application/json",
+                                   "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/152.0 Safari/537.36",
+                                   "accept": "application/json"})
         try:
             with self.opener(request, timeout=60) as response:
                 result = json.loads(response.read().decode())
@@ -111,7 +113,9 @@ class TikTokCloudScheduler:
     def status(self, job_id: str) -> TikTokCloudJobStatus:
         request = Request(
             f"{self.worker_url}/v1/jobs/{job_id}",
-            headers={"authorization": f"Bearer {self.desktop_token}"},
+            headers={"x-desktop-token": self.desktop_token,
+                     "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/152.0 Safari/537.36",
+                     "accept": "application/json"},
         )
         try:
             with self.opener(request, timeout=60) as response:

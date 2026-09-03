@@ -423,10 +423,25 @@ class FolderWorkflowController:
         if settings.get("retry_revision") != AUTOPILOT_RETRY_REVISION:
             failures = {}
         candidate = None
+        cloud_jobs = dict(
+            mapping.configuration.get("tiktok_cloud", {}).get("jobs", {})
+        )
         for source in self._routing.list_source_files(self._workspace_id, mapping_id):
-            if source.state not in {MappingFileState.DISCOVERED, MappingFileState.QUEUED}:
+            cloud_job = dict(cloud_jobs.get(source.id, {}))
+            replacing_cancelled_render = (
+                source.state is MappingFileState.SCHEDULED
+                and cloud_job.get("status") in {"cancelled", "canceled"}
+            )
+            if (
+                source.state
+                not in {MappingFileState.DISCOVERED, MappingFileState.QUEUED}
+                and not replacing_cancelled_render
+            ):
                 continue
-            if self.rendered_schedule_status(mapping_id, source.id) is not None:
+            if (
+                not replacing_cancelled_render
+                and self.rendered_schedule_status(mapping_id, source.id) is not None
+            ):
                 continue
             if int(failures.get(source.id, 0)) >= 3:
                 continue
@@ -446,12 +461,24 @@ class FolderWorkflowController:
                     self._workspace_id, mapping_id, candidate.id
                 ) is None:
                     self.render_approved(mapping_id, candidate.id)
-                if self.rendered_schedule_status(mapping_id, candidate.id) is None:
+                candidate_job = dict(cloud_jobs.get(candidate.id, {}))
+                preserving_cancelled_slot = (
+                    candidate.state is MappingFileState.SCHEDULED
+                    and candidate_job.get("status") in {"cancelled", "canceled"}
+                )
+                if (
+                    not preserving_cancelled_slot
+                    and self.rendered_schedule_status(mapping_id, candidate.id) is None
+                ):
                     self.schedule_rendered(mapping_id, candidate.id)
                 failures.pop(candidate.id, None)
+                message = (
+                    "Automatic workflow regenerated the vertical render while preserving its original TikTok slot."
+                    if preserving_cancelled_slot
+                    else "Automatic workflow analyzed, approved, rendered, and assigned the next free posting slot."
+                )
                 events.append(FolderAutopilotEvent(
-                    mapping_id, candidate.id, "prepared",
-                    "Automatic workflow analyzed, approved, rendered, and assigned the next free posting slot.",
+                    mapping_id, candidate.id, "prepared", message,
                 ))
             except Exception:
                 failures[candidate.id] = int(failures.get(candidate.id, 0)) + 1

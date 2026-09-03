@@ -12,7 +12,7 @@ import tempfile
 from app.application.folder_routing import DerivedFolderOutput
 
 
-SAFE_OPERATIONS = frozenset({"transcode_h264", "scale_fit_1080p", "remove_audio", "faststart"})
+SAFE_OPERATIONS = frozenset({"transcode_h264", "scale_crop_vertical_1080x1920", "remove_audio", "faststart"})
 
 
 class ApprovedReviewRenderError(ValueError): pass
@@ -49,7 +49,7 @@ def build_approved_review_plan(workspace_id, mapping_id, source, review):
     if review is None or not review.approved or review.source_fingerprint != source.source_fingerprint:
         raise ApprovedReviewRenderError("A current approved video review is required before rendering.")
     guidance = review.draft.edit_guidance.casefold()
-    operations = ["transcode_h264", "scale_fit_1080p"]
+    operations = ["transcode_h264", "scale_crop_vertical_1080x1920"]
     if any(word in guidance for word in ("mute", "silent", "remove audio")): operations.append("remove_audio")
     if any(word in guidance for word in ("fast start", "web optimized", "web-optimized")): operations.append("faststart")
     canonical = {"workspace_id": workspace_id, "mapping_id": mapping_id, "source_file_id": source.id,
@@ -138,7 +138,7 @@ class ApprovedReviewRenderService:
         if any(item not in SAFE_OPERATIONS for item in plan.operations): raise ApprovedReviewRenderError("The render plan contains an unsupported operation.")
         args = [self.ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", str(source)]
         args += ["-map_metadata", "-1", "-metadata", f"comment={plan.hook}"]
-        if "scale_fit_1080p" in plan.operations: args += ["-vf", "scale=1080:1080:force_original_aspect_ratio=decrease,pad=1080:1080:(ow-iw)/2:(oh-ih)/2"]
+        if "scale_crop_vertical_1080x1920" in plan.operations: args += ["-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"]
         if "remove_audio" in plan.operations: args += ["-an"]
         else: args += ["-c:a", "aac", "-b:a", "192k"]
         args += ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p"]

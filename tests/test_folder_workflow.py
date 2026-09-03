@@ -265,3 +265,60 @@ def test_background_tick_drives_every_enabled_public_mapping(tmp_path):
 
     assert calls == ["map-a", "map-b"]
     assert len(events) == 2
+
+
+
+def test_autopilot_rerenders_cancelled_scheduled_source_without_new_slot(tmp_path):
+    controller, repo, _scanner = _controller(tmp_path, vision=_Vision())
+
+    for state in ("queued", "processing", "rendered", "scheduled"):
+        repo.transition_source_file("workspace", "source-a", state)
+
+    mapping = repo.get_mapping("workspace", "map-a")
+    configuration = dict(mapping.configuration)
+    configuration["tiktok_cloud"] = {
+        "enabled": True,
+        "jobs": {
+            "source-a": {
+                "job_id": "cancelled-square",
+                "status": "cancelled",
+                "scheduled_at": "2026-01-02T01:00:00+00:00",
+            }
+        },
+    }
+    repo.update_mapping_configuration("workspace", "map-a", configuration)
+
+    class Renderer:
+        def __init__(self):
+            self.completed = set()
+
+        def current_completed(self, _workspace, _mapping, source_id):
+            return object() if source_id in self.completed else None
+
+        def render(self, _workspace, _mapping, source_id, *, progress=None):
+            self.completed.add(source_id)
+            return object()
+
+    class Scheduler:
+        def status(self, _mapping, _source_id):
+            return None
+
+        def schedule(self, _mapping, _source_id):
+            raise AssertionError("A replacement render must retain the original slot.")
+
+    controller._approved_renderer = Renderer()
+    controller._render_scheduler = Scheduler()
+    controller._scheduled_private_uploads = SimpleNamespace(
+        status=lambda _mapping: SimpleNamespace(
+            enabled=True, public_enabled=True
+        ),
+        tick=lambda: (),
+    )
+
+    events = controller.tick_folder_autopilot("map-a")
+
+    assert "source-a" in controller._approved_renderer.completed
+    assert any(
+        event.state == "prepared" and "preserving" in event.message
+        for event in events
+    )

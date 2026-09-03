@@ -5,7 +5,7 @@ function json(value, status = 200) {
 }
 
 function authorized(request, env) {
-  return request.headers.get("authorization") === `Bearer ${env.DESKTOP_API_TOKEN}`;
+  return request.headers.get("x-desktop-token") === env.DESKTOP_API_TOKEN || request.headers.get("authorization") === `Bearer ${env.DESKTOP_API_TOKEN}`;
 }
 
 async function addJob(request, env) {
@@ -39,20 +39,49 @@ async function jobStatus(request, env, id) {
 }
 
 async function media(request, env, id, token) {
+  const cleanToken = String(token || "").replace(/\.mp4$/i, "");
   const job = await env.DB.prepare("SELECT object_key,status,media_token FROM tiktok_jobs WHERE id=?").bind(id).first();
-  if (!job || token !== job.media_token || !["publishing", "processing"].includes(job.status)) return new Response("Not found", { status: 404 });
-  const object = await env.MEDIA.get(job.object_key);
+  if (!job || cleanToken !== job.media_token || !["publishing", "processing"].includes(job.status)) return new Response("Not found", { status: 404 });
+
+  const rangeHeader = request.headers.get("range");
+  const object = await env.MEDIA.get(
+    job.object_key,
+    rangeHeader ? { range: request.headers } : {}
+  );
   if (!object) return new Response("Not found", { status: 404 });
+
   const headers = new Headers();
   object.writeHttpMetadata(headers);
+  headers.set("content-type", "video/mp4");
+  headers.set("content-disposition", 'inline; filename="video.mp4"');
+  headers.set("accept-ranges", "bytes");
   headers.set("etag", object.httpEtag);
   headers.set("cache-control", "private, no-store");
-  return new Response(object.body, { headers });
+
+  let status = 200;
+  if (object.range && object.range.offset !== undefined) {
+    status = 206;
+    headers.set(
+      "content-range",
+      `bytes ${object.range.offset}-${object.range.offset + object.range.length - 1}/${object.size}`
+    );
+    headers.set("content-length", String(object.range.length));
+  } else {
+    headers.set("content-length", String(object.size));
+  }
+
+  return new Response(request.method === "HEAD" ? null : object.body, {
+    status,
+    headers
+  });
 }
 
 async function muapi(path, env, init = {}) {
   const response = await fetch(`${MUAPI_BASE}${path}`, { ...init, headers: { "x-api-key": env.MUAPI_API_KEY, "content-type": "application/json", ...(init.headers || {}) } });
-  if (!response.ok) throw new Error(`provider_http_${response.status}`);
+  if (!response.ok) {
+    const detail = (await response.text()).replace(/\s+/g, " ").slice(0, 1000);
+    throw new Error(`provider_http_${response.status}${detail ? `:${detail}` : ""}`);
+  }
   return response.json();
 }
 
@@ -62,16 +91,16 @@ async function processJob(job, env) {
     const claimed = await env.DB.prepare("UPDATE tiktok_jobs SET status='publishing',attempts=attempts+1,updated_at=? WHERE id=? AND status='queued'").bind(now, job.id).run();
     if (!claimed.meta.changes) return;
     try {
-      const mediaUrl = `${env.PUBLIC_BASE_URL}/media/${job.id}/${job.media_token}`;
-      const result = await muapi("/tiktok-publish", env, { method: "POST", body: JSON.stringify({
+      const mediaUrl = `${env.PUBLIC_BASE_URL}/media/${job.id}/${job.media_token}.mp4`;
+      const result = await muapi("/tiktok-publish", env, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
         account_id: job.account_id, media_url: mediaUrl, title: job.title,
-        privacy_level: "PUBLIC_TO_EVERYONE", allow_comment: true, allow_duet: true, allow_stitch: true
+        privacy_level: "PUBLIC_TO_EVERYONE", disable_comment: false, disable_duet: false, disable_stitch: false
       }) });
       if (!result.request_id) throw new Error("provider_missing_request_id");
       await env.DB.prepare("UPDATE tiktok_jobs SET status='processing',request_id=?,updated_at=? WHERE id=?").bind(result.request_id, now, job.id).run();
     } catch (error) {
       const retry = Number(job.attempts || 0) + 1 < 3;
-      await env.DB.prepare("UPDATE tiktok_jobs SET status=?,last_error=?,updated_at=? WHERE id=?").bind(retry ? "queued" : "failed", String(error.message).slice(0, 120), now, job.id).run();
+      await env.DB.prepare("UPDATE tiktok_jobs SET status=?,last_error=?,updated_at=? WHERE id=?").bind(retry ? "queued" : "failed", String(error.message).slice(0, 1000), now, job.id).run();
     }
     return;
   }
@@ -84,10 +113,11 @@ async function processJob(job, env) {
         await env.MEDIA.delete(job.object_key);
         await env.DB.prepare("UPDATE tiktok_jobs SET status='completed',publish_id=?,media_token='',updated_at=? WHERE id=?").bind(String(output.publish_id || result.publish_id || "confirmed"), now, job.id).run();
       } else if (["failed", "cancelled", "canceled"].includes(status)) {
-        await env.DB.prepare("UPDATE tiktok_jobs SET status='failed',last_error='provider_failed',updated_at=? WHERE id=?").bind(now, job.id).run();
+        const failure = String(result.error || "provider_failed").slice(0, 1000);
+        await env.DB.prepare("UPDATE tiktok_jobs SET status='failed',last_error=?,updated_at=? WHERE id=?").bind(failure, now, job.id).run();
       }
     } catch (error) {
-      await env.DB.prepare("UPDATE tiktok_jobs SET last_error=?,updated_at=? WHERE id=?").bind(String(error.message).slice(0, 120), now, job.id).run();
+      await env.DB.prepare("UPDATE tiktok_jobs SET last_error=?,updated_at=? WHERE id=?").bind(String(error.message).slice(0, 1000), now, job.id).run();
     }
   }
 }

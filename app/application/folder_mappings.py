@@ -1,6 +1,7 @@
 """Workspace-bound application service for explicit Accounts & Folder Mappings."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -29,9 +30,22 @@ class FolderMappingsService:
         account = self.accounts.get(self.workspace_id, account_id)
         if account is None:
             raise FolderRoutingError("Select a connected destination account.")
+        values = dict(configuration or {})
+        tracking = dict(values.get("source_tracking", {}))
+        tracking.setdefault("mode", "new_only")
+        tracking.setdefault("activated_at", datetime.now(timezone.utc).isoformat())
+        values["source_tracking"] = tracking
+        restored = self.repository.restore_mapping(
+            self.workspace_id, folder_id, account.id,
+            channel_profile_id=channel_profile_id,
+            configuration=values,
+            enabled=enabled,
+        )
+        if restored is not None:
+            return restored
         return self.repository.create_mapping(FolderAccountMapping(
             str(uuid4()), self.workspace_id, folder_id, account.id, PublishingPlatform.parse(account.platform),
-            account.account_identifier, channel_profile_id, configuration or {}, enabled,
+            account.account_identifier, channel_profile_id, values, enabled,
         ))
 
     def pause(self, mapping_id: str): return self.repository.set_mapping_enabled(self.workspace_id, mapping_id, False)

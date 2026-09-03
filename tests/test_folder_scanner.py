@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from app.application.folder_routing import FolderAccountMapping, SourceFolder
@@ -48,3 +49,27 @@ def test_probe_evidence_is_mapping_scoped_and_failure_is_sanitized(tmp_path):
     with repo.sessions() as session:
         row=session.query(__import__("app.database.models",fromlist=["FolderSourceFileRecord"]).FolderSourceFileRecord).filter_by(mapping_id="map-a").one()
         assert row.eligibility == "eligible" and '"width":1920' in row.probe_json
+
+
+def test_new_mapping_skips_content_seen_before_its_activation(tmp_path):
+    repo, source, scanner = _scanner(tmp_path)
+    existing = source / "existing.mp4"
+    existing.write_bytes(b"existing video")
+    assert scanner.scan_mapping("workspace-a", "map-a").discovered == 1
+
+    activated_at = (datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat()
+    repo.update_mapping_configuration(
+        "workspace-a",
+        "map-b",
+        {"source_tracking": {"mode": "new_only", "activated_at": activated_at}},
+    )
+
+    baseline = scanner.scan_mapping("workspace-a", "map-b")
+    assert baseline.discovered == 0
+    assert baseline.existing == 1
+
+    fresh = source / "fresh.mp4"
+    fresh.write_bytes(b"fresh video")
+    later = scanner.scan_mapping("workspace-a", "map-b")
+    assert later.discovered == 1
+    assert {Path(item.source_path).name for item in repo.list_source_files("workspace-a", "map-b")} == {"fresh.mp4"}

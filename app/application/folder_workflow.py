@@ -9,13 +9,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-import shutil
 from uuid import uuid4
 
 from app.application.folder_routing import AutomationRunState, FolderAutomationRun, MappingFileState
 from app.application.folder_scheduled_private_uploads import FolderScheduledPrivateUploadError
 from app.application.folder_youtube_pilot import FolderYouTubePilotError
 from app.application.video_vision_analysis import VideoVisionAnalysisError, VideoVisionDraft
+
+
+AUTOPILOT_RETRY_REVISION = 2
 
 
 class FolderWorkflowError(ValueError):
@@ -61,7 +63,7 @@ class FolderAutopilotEvent:
 class FolderWorkflowController:
     """One mapping at a time; repeated starts reuse one local active run."""
 
-    def __init__(self, routing, scanner, workspace_id: str, processor=None, slot_planner=None, vision_analysis=None, reviews=None, approved_renderer=None, render_scheduler=None, youtube_pilot=None, private_pilot_upload=None, scheduled_private_uploads=None):
+    def __init__(self, routing, scanner, workspace_id: str, processor=None, slot_planner=None, vision_analysis=None, reviews=None, approved_renderer=None, render_scheduler=None, youtube_pilot=None, private_pilot_upload=None, scheduled_private_uploads=None, tiktok_cloud=None):
         self._routing, self._scanner, self._workspace_id, self._processor = routing, scanner, workspace_id, processor
         self._slot_planner = slot_planner
         self._vision_analysis = vision_analysis
@@ -71,6 +73,7 @@ class FolderWorkflowController:
         self._youtube_pilot = youtube_pilot
         self._private_pilot_upload = private_pilot_upload
         self._scheduled_private_uploads = scheduled_private_uploads
+        self._tiktok_cloud = tiktok_cloud
 
     def mappings(self):
         return self._routing.list_mappings(self._workspace_id)
@@ -125,9 +128,19 @@ class FolderWorkflowController:
             raise FolderWorkflowError("Local video analysis is unavailable.")
         mapping, source = self._selection(mapping_id, source_file_id)
         try:
+            folder = self._routing.get_folder(
+                self._workspace_id, mapping.source_folder_id
+            )
+            content_context = mapping.configuration.get("content_context", "")
+            if not isinstance(content_context, str):
+                content_context = ""
             draft = self._vision_analysis.analyze(
                 source.source_path,
-                channel_context=f"{mapping.platform.value} channel {mapping.destination_identity}",
+                channel_context=(
+                    f"{mapping.platform.value} channel {mapping.destination_identity}. "
+                    f"Content series: {folder.label if folder is not None else 'unspecified'}. "
+                    f"{content_context.strip()[:1000]}"
+                ).strip(),
             )
         except VideoVisionAnalysisError as error:
             raise FolderWorkflowError(str(error)) from error
@@ -311,6 +324,9 @@ class FolderWorkflowController:
             ) from error
 
     def scheduled_private_upload_status(self, mapping_id: str):
+        mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
+        if mapping is not None and mapping.platform.value == "tiktok":
+            return None if self._tiktok_cloud is None else self._tiktok_cloud.status(mapping_id)
         if self._scheduled_private_uploads is None:
             return None
         return self._scheduled_private_uploads.status(mapping_id)
@@ -335,7 +351,14 @@ class FolderWorkflowController:
     def enable_scheduled_public_publishing(
         self, mapping_id: str, source_file_id: str, *, confirmed: bool
     ):
-        self._selection(mapping_id, source_file_id)
+        mapping, _source = self._selection(mapping_id, source_file_id)
+        if mapping.platform.value == "tiktok":
+            if self._tiktok_cloud is None:
+                raise FolderWorkflowError("TikTok cloud scheduling is unavailable.")
+            try:
+                return self._tiktok_cloud.enable_public(mapping_id, confirmed=confirmed)
+            except Exception as error:
+                raise FolderWorkflowError(str(error)) from error
         if self._scheduled_private_uploads is None:
             raise FolderWorkflowError("Scheduled YouTube publishing is unavailable.")
         try:
@@ -350,6 +373,11 @@ class FolderWorkflowController:
             ) from error
 
     def disable_scheduled_private_uploads(self, mapping_id: str):
+        mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
+        if mapping is not None and mapping.platform.value == "tiktok":
+            if self._tiktok_cloud is None:
+                raise FolderWorkflowError("TikTok cloud scheduling is unavailable.")
+            return self._tiktok_cloud.disable(mapping_id)
         if self._scheduled_private_uploads is None:
             raise FolderWorkflowError("Scheduled private YouTube uploads are unavailable.")
         try:
@@ -372,7 +400,7 @@ class FolderWorkflowController:
             ) from error
 
     def tick_folder_autopilot(self, mapping_id: str):
-        """Prepare one unscheduled source, dispatch scheduled uploads, then archive confirmations.
+        """Prepare one unscheduled source, dispatch scheduled uploads, then retain confirmations.
 
         A persisted scheduled-public opt-in is the durable user approval for this
         zero-touch path.  Failed local work remains in the source folder and is
@@ -387,16 +415,33 @@ class FolderWorkflowController:
         try:
             self.scan(mapping_id)
         except Exception:
-            return (FolderAutopilotEvent(mapping_id, None, "failed", "Automatic folder scan did not complete; no source file was moved."),)
+            return (FolderAutopilotEvent(mapping_id, None, "failed", "Automatic folder scan did not complete; source files remain unchanged."),)
 
         mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
         settings = dict(mapping.configuration.get("folder_autopilot", {}))
         failures = dict(settings.get("failures", {}))
+        if settings.get("retry_revision") != AUTOPILOT_RETRY_REVISION:
+            failures = {}
         candidate = None
+        cloud_jobs = dict(
+            mapping.configuration.get("tiktok_cloud", {}).get("jobs", {})
+        )
         for source in self._routing.list_source_files(self._workspace_id, mapping_id):
-            if source.state not in {MappingFileState.DISCOVERED, MappingFileState.QUEUED}:
+            cloud_job = dict(cloud_jobs.get(source.id, {}))
+            replacing_cancelled_render = (
+                source.state is MappingFileState.SCHEDULED
+                and cloud_job.get("status") in {"cancelled", "canceled"}
+            )
+            if (
+                source.state
+                not in {MappingFileState.DISCOVERED, MappingFileState.QUEUED}
+                and not replacing_cancelled_render
+            ):
                 continue
-            if self.rendered_schedule_status(mapping_id, source.id) is not None:
+            if (
+                not replacing_cancelled_render
+                and self.rendered_schedule_status(mapping_id, source.id) is not None
+            ):
                 continue
             if int(failures.get(source.id, 0)) >= 3:
                 continue
@@ -416,12 +461,24 @@ class FolderWorkflowController:
                     self._workspace_id, mapping_id, candidate.id
                 ) is None:
                     self.render_approved(mapping_id, candidate.id)
-                if self.rendered_schedule_status(mapping_id, candidate.id) is None:
+                candidate_job = dict(cloud_jobs.get(candidate.id, {}))
+                preserving_cancelled_slot = (
+                    candidate.state is MappingFileState.SCHEDULED
+                    and candidate_job.get("status") in {"cancelled", "canceled"}
+                )
+                if (
+                    not preserving_cancelled_slot
+                    and self.rendered_schedule_status(mapping_id, candidate.id) is None
+                ):
                     self.schedule_rendered(mapping_id, candidate.id)
                 failures.pop(candidate.id, None)
+                message = (
+                    "Automatic workflow regenerated the vertical render while preserving its original TikTok slot."
+                    if preserving_cancelled_slot
+                    else "Automatic workflow analyzed, approved, rendered, and assigned the next free posting slot."
+                )
                 events.append(FolderAutopilotEvent(
-                    mapping_id, candidate.id, "prepared",
-                    "Automatic workflow analyzed, approved, rendered, and assigned the next free posting slot.",
+                    mapping_id, candidate.id, "prepared", message,
                 ))
             except Exception:
                 failures[candidate.id] = int(failures.get(candidate.id, 0)) + 1
@@ -431,18 +488,46 @@ class FolderWorkflowController:
                 ))
             self._save_autopilot_failures(mapping_id, failures)
 
-        events.extend(self.tick_scheduled_private_uploads())
-        events.extend(self._archive_confirmed_sources(mapping_id))
+        if mapping.platform.value == "tiktok":
+            if self._tiktok_cloud is not None:
+                events.extend(self._tiktok_cloud.tick(mapping_id))
+        else:
+            events.extend(self.tick_scheduled_private_uploads())
+        events.extend(self._retain_confirmed_sources(mapping_id))
+        return tuple(events)
+
+    def tick_all_folder_autopilots(self):
+        """Drive every enabled automatic mapping, independent of the selected UI row."""
+        public_mappings = []
+        private_enabled = False
+        for mapping in self._routing.list_mappings(self._workspace_id):
+            if not mapping.enabled:
+                continue
+            automatic = self.scheduled_private_upload_status(mapping.id)
+            if not automatic or not automatic.enabled:
+                continue
+            if automatic.public_enabled:
+                public_mappings.append(mapping)
+            else:
+                private_enabled = True
+
+        events = []
+        for mapping in public_mappings:
+            events.extend(self.tick_folder_autopilot(mapping.id))
+        if private_enabled and not public_mappings:
+            events.extend(self.tick_scheduled_private_uploads())
         return tuple(events)
 
     def _save_autopilot_failures(self, mapping_id: str, failures):
         mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
         configuration = dict(mapping.configuration)
         settings = dict(configuration.get("folder_autopilot", {}))
+        settings.pop("archive_folder", None)
         settings.update({
             "enabled": True,
             "user_confirmed": True,
-            "archive_folder": "Scheduled Already",
+            "source_retention": "keep",
+            "retry_revision": AUTOPILOT_RETRY_REVISION,
             "failures": failures,
         })
         configuration["folder_autopilot"] = settings
@@ -450,41 +535,25 @@ class FolderWorkflowController:
             self._workspace_id, mapping_id, configuration
         )
 
-    def _archive_confirmed_sources(self, mapping_id: str):
+    def _retain_confirmed_sources(self, mapping_id: str):
+        """Record confirmed delivery while preserving the original source file."""
         mapping = self._routing.get_mapping(self._workspace_id, mapping_id)
-        folder = self._routing.get_folder(self._workspace_id, mapping.source_folder_id)
-        root = Path(folder.canonical_path).resolve()
-        archive = root / "Scheduled Already"
         events = []
         for source in self._routing.list_source_files(self._workspace_id, mapping_id):
             if source.state is not MappingFileState.PUBLISHED or not source.remote_post_id:
                 continue
             current = Path(source.source_path)
-            try:
-                if current.parent.resolve() != root or not current.is_file():
-                    continue
-                archive.mkdir(parents=True, exist_ok=True)
-                target = archive / current.name
-                if target.exists():
-                    target = archive / f"{current.stem}-{source.id[:8]}{current.suffix}"
-                shutil.move(str(current), str(target))
-                try:
-                    self._routing.relocate_source_file(
-                        self._workspace_id, source.id, str(target)
-                    )
-                except Exception:
-                    shutil.move(str(target), str(current))
-                    raise
-                events.append(FolderAutopilotEvent(
-                    mapping_id, source.id, "archived",
-                    f"YouTube scheduling confirmed; source moved to {archive}.",
-                ))
-            except Exception:
-                events.append(FolderAutopilotEvent(
-                    mapping_id, source.id, "failed",
-                    "YouTube scheduling is confirmed, but the source could not be moved to Scheduled Already.",
-                ))
+            if not current.is_file():
+                continue
+            events.append(FolderAutopilotEvent(
+                mapping_id, source.id, "retained",
+                f"{mapping.platform.value.title()} publishing confirmed; original source retained in the main folder.",
+            ))
         return tuple(events)
+
+    def _archive_confirmed_sources(self, mapping_id: str):
+        """Compatibility alias for deployments that still call the old helper."""
+        return self._retain_confirmed_sources(mapping_id)
 
     @staticmethod
     def _review(stored):

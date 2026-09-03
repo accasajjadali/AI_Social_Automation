@@ -27,9 +27,12 @@ class ApprovedRenderSchedulingService:
         )
         if render is None:
             return None
-        return self.scheduler.repository.find_identity(
+        existing = self.scheduler.repository.find_identity(
             self.workspace_id, self._publication_id(render.id)
         )
+        if existing is not None and existing.state in {"cancelled", "failed"}:
+            return None
+        return existing
 
     def schedule(self, mapping_id: str, source_file_id: str):
         mapping = self.routing.get_mapping(self.workspace_id, mapping_id)
@@ -38,9 +41,13 @@ class ApprovedRenderSchedulingService:
                 "The selected folder mapping is unavailable or paused."
             )
         policy = self.planner.policy_for(mapping_id)
-        if policy.execution_mode is not ScheduleExecutionMode.LOCAL_DESKTOP:
+        cloud_tiktok = (
+            mapping.platform.value == "tiktok"
+            and policy.execution_mode is ScheduleExecutionMode.PLATFORM_NATIVE
+        )
+        if policy.execution_mode is not ScheduleExecutionMode.LOCAL_DESKTOP and not cloud_tiktok:
             raise ApprovedRenderSchedulingError(
-                "Only verified local-desktop scheduling is available."
+                "Only verified local-desktop scheduling or TikTok cloud scheduling is available."
             )
         render = self.renderer.current_completed(
             self.workspace_id, mapping_id, source_file_id
@@ -53,7 +60,7 @@ class ApprovedRenderSchedulingService:
         existing = self.scheduler.repository.find_identity(
             self.workspace_id, publication_id
         )
-        if existing is not None:
+        if existing is not None and existing.state not in {"cancelled", "failed"}:
             return existing
 
         prefix = self._mapping_prefix(mapping_id)
@@ -74,6 +81,19 @@ class ApprovedRenderSchedulingService:
             raise ApprovedRenderSchedulingError(
                 "No available recurring slot could be assigned."
             )
+        if existing is not None:
+            existing.due_at = slot.due_at_utc
+            existing.timezone_name = policy.timezone_name
+            existing.state = "pending"
+            existing.claim_token = None
+            existing.claimed_at = None
+            existing.dispatched_at = None
+            existing.completed_at = None
+            existing.cancelled_at = None
+            existing.failed_at = None
+            existing.safe_error_code = None
+            return self.scheduler.repository.save(existing)
+
         schedule_id = f"{prefix}{render.id[:32]}"
         return self.scheduler.create(
             schedule_id,

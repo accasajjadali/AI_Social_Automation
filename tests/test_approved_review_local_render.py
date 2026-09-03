@@ -61,7 +61,7 @@ def test_approval_and_fingerprint_gate_and_allowlisted_plan(tmp_path):
     with pytest.raises(ApprovedReviewRenderError,match="approved"):service.render("wa","m","s")
     review=reviews.approve("wa","m","s",DRAFT);source=routing.list_source_files("wa","m")[0]
     plan=build_approved_review_plan("wa","m",source,review)
-    assert set(plan.operations)<=SAFE_OPERATIONS and plan.operations==("transcode_h264","scale_fit_1080p","remove_audio","faststart")
+    assert set(plan.operations)<=SAFE_OPERATIONS and plan.operations==("transcode_h264","scale_crop_vertical_1080x1920","remove_audio","faststart")
     with sessions.begin() as s:s.get(FolderSourceFileRecord,"s").source_fingerprint="changed"
     with pytest.raises(ApprovedReviewRenderError,match="approved"):service.render("wa","m","s")
 

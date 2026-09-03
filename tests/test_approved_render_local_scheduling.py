@@ -38,13 +38,13 @@ class Renderer:
         return self.records.get((workspace_id, mapping_id, source_file_id))
 
 
-def mapping(identifier="mapping", *, enabled=True, mode="local_desktop"):
+def mapping(identifier="mapping", *, enabled=True, mode="local_desktop", platform="youtube"):
     return FolderAccountMapping(
         identifier,
         "workspace",
         "folder",
         f"account-{identifier}",
-        "youtube",
+        platform,
         f"channel-{identifier}",
         configuration={
             "schedule_policy": {
@@ -186,4 +186,19 @@ def test_due_local_schedule_still_cannot_enqueue_or_dispatch_remotely(tmp_path):
     env.clock[0] = item.due_at.replace(tzinfo=UTC) + timedelta(seconds=1)
     assert env.scheduler.tick() == ()
     assert env.repository.get("workspace", item.id).state == "failed"
+    assert env.queue_repository.list("workspace") == []
+
+
+def test_tiktok_platform_native_render_gets_durable_cloud_handoff_slot(tmp_path):
+    records = {("workspace", "mapping", "source"): render("t" * 40)}
+    env = environment(
+        tmp_path,
+        records,
+        mapping(mode="platform_native", platform="tiktok"),
+    )
+
+    item = env.service.schedule("mapping", "source")
+
+    assert item.due_at.replace(tzinfo=UTC) == datetime(2026, 1, 1, 13, tzinfo=UTC)
+    assert item.state == "pending"
     assert env.queue_repository.list("workspace") == []
